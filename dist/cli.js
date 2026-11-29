@@ -17755,7 +17755,8 @@ function checkImages(site, report2, p, F) {
   const first = p.images[0];
   if (first) {
     if (first.attrs.loading === "lazy") report2.warn(`first image ${first.attrs.src} is lazy (the LCP image must not be)`, F, first.line);
-    if (!p.images.some((i) => i.attrs.fetchpriority === "high")) report2.warn('no image with fetchpriority="high" (LCP)', F);
+    if (!p.images.some((i) => i.attrs.fetchpriority === "high"))
+      report2.info('no image with fetchpriority="high" (fine if the LCP element is text; if it is an image, mark it; confirm with Lighthouse)', F);
   }
   for (const i of p.images) {
     const file = site.resolve(i.attrs.src ?? "", F);
