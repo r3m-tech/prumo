@@ -744,9 +744,14 @@ describe("JSON-LD shapes", () => {
     expect(all.map((r) => r.message)).not.toContainEqual(expect.stringMatching(/offers|FAQPage/));
   });
 
-  it("reads FAQ questions given as one object, and answers without text", async () => {
-    const faq = (main: string) => ld(`[${website}, { "@type": "FAQPage", "@id": "https://www.example.com/#faq", "mainEntity": ${main} }]`);
-    expect(await messages(faq('{ "@type": "Question", "name": "Q" }'), "FAIL")).toEqual([]);
+  const faq = (main: string) => ld(`[${website}, { "@type": "FAQPage", "@id": "https://www.example.com/#faq", "mainEntity": ${main} }]`);
+
+  it("ignores a FAQ mainEntity that isn't a list (no questions are checked)", async () => {
+    const results = await run(faq('{ "@type": "Question", "name": "Q" }'), { htmlValidate: false });
+    expect(results).toContainEqual(expect.objectContaining({ level: "PASS", message: "FAQPage answers match the visible text" }));
+  });
+
+  it("treats an answer without text, or that isn't an object, as empty", async () => {
     expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": { "@type": "Answer" } }]'), "FAIL")).toEqual([]);
     expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": "Yes" }]'), "FAIL")).toEqual([]);
   });
