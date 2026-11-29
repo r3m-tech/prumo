@@ -16,8 +16,8 @@ type Node = Record<string, unknown>;
 export function checkHome(site: Site, report: Report): Set<string> {
   const F = "index.html";
   const external = new Set<string>();
-  const p = site.pages.get(F);
-  if (!p) return external;
+  // audit() only calls this when index.html exists
+  const p = site.pages.get(F)!;
 
   if (/data:image/.test(p.source)) report.fail("base64 data:image in the page (move it to assets/images/)", F);
 

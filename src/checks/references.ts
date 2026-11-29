@@ -85,8 +85,8 @@ export function checkReferences(site: Site, report: Report): void {
         continue;
       }
       ref("sitemap.xml", line, url, null);
-      const file = site.resolve(url, null);
-      if (file) listed.add(file);
+      // an absolute URL on the site's own origin always resolves to a file path
+      listed.add(site.resolve(url, null)!);
     }
   }
 

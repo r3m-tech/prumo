@@ -8,8 +8,8 @@ export default defineConfig({
       // Entry points: they only wire the audit to the Action runtime and the CLI arguments.
       exclude: ["src/main.ts", "src/cli.ts"],
       reporter: ["text", "lcov"],
-      // Just under today's numbers: CI fails if coverage drops.
-      thresholds: { lines: 90, statements: 85, functions: 80, branches: 70 },
+      // Everything is covered: a new check comes with the tests for both its outcomes.
+      thresholds: { 100: true },
     },
   },
 });

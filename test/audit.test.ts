@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, type Options } from "../src/audit.js";
 import type { Result } from "../src/report.js";
+import { Site } from "../src/site.js";
 
 const FIXTURE = path.join(import.meta.dirname, "fixtures/good/docs");
 const CREATOR = "https://www.maker.example/#org";
@@ -229,6 +230,14 @@ describe("html-validate", () => {
     expect(fails(await run(dir, { htmlValidate: false }))).toEqual([]);
   });
 
+  it("reports html-validate warnings as WARN", async () => {
+    const dir = site((e) => e.replace("index.html", '<button type="button"', "<button"));
+    writeFileSync(path.join(dir, "..", ".htmlvalidate.json"), JSON.stringify({ extends: ["html-validate:standard"], rules: { "no-implicit-button-type": "warn" } }));
+    const results = await run(dir);
+    expect(fails(results)).toEqual([]);
+    expect(warns(results).map((r) => r.message)).toEqual([expect.stringMatching(/missing recommended "type" attribute \[html-validate no-implicit-button-type\]/)]);
+  });
+
   it("follows a .htmlvalidate.json next to the site", async () => {
     const dir = site((e) => e.replace("index.html", '<button type="button"', "<button"));
     expect(fails(await run(dir))).toEqual([]); // not in html-validate:standard
@@ -321,6 +330,453 @@ describe("host: github-pages", () => {
       expect.stringMatching(/CNAME is read only by GitHub Pages/),
       expect.stringMatching(/security\.txt in the repo/),
     ]));
+  });
+});
+
+/** Messages of `level` for the site in `dir`. */
+async function messages(dir: string, level: Result["level"], options: Partial<Options> = {}): Promise<string[]> {
+  return (await run(dir, { htmlValidate: false, ...options })).filter((r) => r.level === level).map((r) => r.message);
+}
+
+/** At least one result of `level` matches `message` (other results may come with it). */
+async function expectMessage(dir: string, level: Result["level"], message: RegExp, options: Partial<Options> = {}) {
+  expect(await messages(dir, level, options)).toContainEqual(expect.stringMatching(message));
+}
+
+describe("audit setup", () => {
+  it("stops when the folder has no index.html", async () => {
+    const results = await run(site((e) => e.remove("index.html")));
+    expect(results).toEqual([expect.objectContaining({ level: "FAIL", message: expect.stringMatching(/index\.html not found/) })]);
+  });
+
+  it("warns when it can't tell the site URL", async () => {
+    const dir = site((e) => e.replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    await expectMessage(dir, "WARN", /no site URL/);
+    await expectMessage(dir, "FAIL", /no <link rel=canonical>/);
+  });
+
+  it("takes the site URL from the options", async () => {
+    const dir = site((e) => e.replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    expect(await messages(dir, "WARN", { site: "https://www.example.com/" })).not.toContainEqual(expect.stringMatching(/no site URL/));
+  });
+});
+
+describe("home page: head", () => {
+  it("rejects an inline data:image", async () => {
+    const dir = site((e) => e.replace("index.html", "</main>", '<img src="data:image/png;base64,iVBORw0KGgo=" alt="dot" width="1" height="1"></main>'));
+    await expectMessage(dir, "FAIL", /base64 data:image/);
+  });
+
+  it("expects the canonical on https://www.", async () => {
+    const dir = site((e) => e.replace("index.html", 'rel="canonical" href="https://www.example.com/"', 'rel="canonical" href="https://example.com/"'));
+    await expectMessage(dir, "WARN", /canonical https:\/\/example\.com\/ \(expected https:\/\/www\.…\/\)/);
+  });
+
+  it("checks the title and description length and meta robots", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "<title>Example Studio - Web Design in Lisbon</title>", `<title>${"Example Studio web design ".repeat(4)}</title>`)
+      .replace("index.html", /<meta name="description" content="[^"]*">/, '<meta name="description" content="Too short.">')
+      .replace("index.html", 'content="index,follow"', 'content="noindex"'));
+    const w = await messages(dir, "WARN");
+    expect(w).toContainEqual(expect.stringMatching(/<title> \d+ chars \(max 65\)/));
+    expect(w).toContainEqual(expect.stringMatching(/meta description 10 chars/));
+    expect(w).toContainEqual(expect.stringMatching(/meta robots 'noindex'/));
+  });
+
+  it("requires og:image as an absolute https URL", async () => {
+    const dir = site((e) => e.replace("index.html", 'property="og:image" content="https://www.example.com/assets/images/og-image.jpg"', 'property="og:image" content="/assets/images/og-image.jpg"'));
+    await expectMessage(dir, "FAIL", /og:image must be an absolute https URL/);
+  });
+
+  it("warns when og:url differs from the canonical", async () => {
+    const dir = site((e) => e.replace("index.html", 'property="og:url" content="https://www.example.com/"', 'property="og:url" content="https://www.example.com/en/"'));
+    await expectMessage(dir, "WARN", /og:url https:\/\/www\.example\.com\/en\/ differs from the canonical/);
+  });
+
+  it("checks og-image.jpg dimensions, also when it isn't an image", async () => {
+    await expectMessage(site((e) => e.copy("assets/images/logo.png", "assets/images/og-image.jpg")), "FAIL", /og-image\.jpg 400×200/);
+    await expectMessage(site((e) => e.write("assets/images/og-image.jpg", "not an image")), "FAIL", /og-image\.jpg \? 0 KB/);
+  });
+
+  it("requires the icon, apple-touch-icon and manifest links", async () => {
+    const dir = site((e) => e.replace("index.html", /\s*<link rel="apple-touch-icon"[^>]*>/, ""));
+    await expectMessage(dir, "FAIL", /no <link rel=apple-touch-icon>/);
+  });
+
+  it("requires the page styles under assets/css/", async () => {
+    const dir = site((e) => e.write("site.css", "body{}").replace("index.html", 'href="assets/css/site.css"', 'href="site.css"'));
+    await expectMessage(dir, "FAIL", /page styles in assets\/css\/ — linked: site\.css/);
+  });
+
+  it("collects external scripts for the CSP check", async () => {
+    const dir = site((e) => e.replace("index.html", "</head>", '<script defer src="https://cdn.example.net/widget.js"></script></head>'));
+    await expectMessage(dir, "FAIL", /cdn\.example\.net used by index\.html but not in the CSP/);
+  });
+
+  it("warns on blocking scripts, and only notes a tiny one", async () => {
+    const tiny = site((e) => e.write("assets/js/early.js", "document.documentElement.className='js';").replace("index.html", "</head>", '<script src="assets/js/early.js"></script></head>'));
+    await expectMessage(tiny, "INFO", /tiny blocking script\(s\) before first paint/);
+    const big = site((e) => e.write("assets/js/app.js", "// app\n".repeat(200)).replace("index.html", "</head>", '<script src="assets/js/app.js"></script></head>'));
+    await expectMessage(big, "WARN", /scripts load with defer\/async — blocking: assets\/js\/app\.js/);
+  });
+
+  it("requires analytics.js", async () => {
+    const dir = site((e) => e.replace("index.html", /\s*<script defer src="assets\/js\/analytics\.js"><\/script>/, ""));
+    await expectMessage(dir, "FAIL", /assets\/js\/analytics\.js not referenced/);
+  });
+});
+
+describe("home page: images, headings and links", () => {
+  it("notes images without width/height and without fetchpriority", async () => {
+    const dir = site((e) => e.replace("index.html", ' width="400" height="200" fetchpriority="high"', ""));
+    const info = await messages(dir, "INFO");
+    expect(info).toContainEqual(expect.stringMatching(/1 <img> without width\/height/));
+    expect(info).toContainEqual(expect.stringMatching(/no image with fetchpriority="high"/));
+  });
+
+  it("warns when the first image is lazy", async () => {
+    const dir = site((e) => e.replace("index.html", 'fetchpriority="high"', 'loading="lazy"'));
+    await expectMessage(dir, "WARN", /first image assets\/images\/logo\.png is lazy/);
+  });
+
+  it("warns on a large image without srcset", async () => {
+    const dir = site((e) => e
+      .write("assets/images/photo.png", Buffer.alloc(130_000))
+      .replace("index.html", "</main>", '<img src="assets/images/photo.png" alt="Studio" width="800" height="600"></main>'));
+    await expectMessage(dir, "WARN", /assets\/images\/photo\.png is 127 KB without srcset/);
+  });
+
+  it("needs exactly one h1 that shares a word with the title", async () => {
+    await expectMessage(site((e) => e.replace("index.html", "<h1>Web design studio in Lisbon</h1>", "")), "FAIL", /0 <h1> on the page/);
+    await expectMessage(site((e) => e.replace("index.html", "<h1>Web design studio in Lisbon</h1>", "<h1>Hello there</h1>")), "WARN", /shares no word with <title>/);
+  });
+
+  it("warns on skipped and empty heading levels", async () => {
+    const dir = site((e) => e.replace("index.html", '<h2 id="faq">How long does a site take?</h2>', '<h3 id="faq">How long does a site take?</h3><h2></h2>'));
+    const w = await messages(dir, "WARN");
+    expect(w).toContainEqual(expect.stringMatching(/skipped levels: h1→h3/));
+    expect(w).toContainEqual(expect.stringMatching(/empty: h2/));
+  });
+
+  it("warns when an aria-label doesn't contain the visible text", async () => {
+    const dir = site((e) => e.replace("index.html", '<a href="#faq">Questions</a>', '<a href="#faq" aria-label="Go to the FAQ">Questions</a>'));
+    await expectMessage(dir, "WARN", /aria-label "Go to the FAQ" doesn't contain the visible text "Questions"/);
+  });
+
+  it("judges image links with alt=\"\" by their accessible name", async () => {
+    const logo = (attrs: string, text = "") => site((e) => e.replace("index.html", "</main>", `<a href="/"${attrs}><img src="assets/images/logo.png" alt="" width="40" height="20">${text}</a></main>`));
+    await expectMessage(logo(""), "FAIL", /link whose only content is an image with alt=""/);
+    await expectMessage(logo(' aria-hidden="true" tabindex="-1"'), "WARN", /alt="" on images inside an aria-hidden link/);
+    await expectMessage(logo("", " Home"), "INFO", /alt="" on images next to link text/);
+  });
+});
+
+describe("home page: JSON-LD", () => {
+  const graph = (from: string, to: string) => site((e) => e.replace("index.html", from, to));
+
+  it("requires JSON-LD", async () => {
+    const dir = site((e) => e.replace("index.html", /\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, ""));
+    await expectMessage(dir, "FAIL", /no JSON-LD/);
+  });
+
+  it("warns on nodes without @id, and on a WebSite @id off the canonical", async () => {
+    await expectMessage(graph('"@id": "https://www.example.com/#faq",', ""), "WARN", /JSON-LD nodes without @id: FAQPage/);
+    await expectMessage(graph('"@id": "https://www.example.com/#website"', '"@id": "https://www.example.com/#site"'), "WARN", /WebSite @id https:\/\/www\.example\.com\/#site \(expected https:\/\/www\.example\.com\/#website\)/);
+  });
+
+  it("requires a WebSite node", async () => {
+    await expectMessage(graph('"@type": "WebSite"', '"@type": "CreativeWork"'), "FAIL", /no WebSite node/);
+  });
+
+  it("ignores sameAs values that aren't URLs", async () => {
+    const dir = graph('"url": "https://www.example.com/",\n        "logo"', '"url": "https://www.example.com/",\n        "sameAs": ["not a url", "https://instagram.com/example"],\n        "logo"');
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+
+  it("checks the offers of the main entity", async () => {
+    const catalog = (items: string) => graph('"makesOffer": { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Web design" } }', `"hasOfferCatalog": { "@type": "OfferCatalog", "itemListElement": [${items}] }`);
+    await expectMessage(catalog('{ "@type": "Offer", "itemOffered": { "@type": "Product", "name": "Theme" } }'), "WARN", /1 item\(s\) without itemOffered Service/);
+    await expectMessage(catalog(""), "INFO", /main entity lists no offers/);
+    expect(await messages(catalog('{ "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Web design" } }'), "PASS")).toContainEqual("1 Service offers in JSON-LD");
+  });
+
+  it("matches FAQ answers through HTML entities", async () => {
+    const dir = site((e) => e
+      .replace("index.html", '"text": "Most sites launch in two to four weeks."', '"text": "Most sites launch in two to four weeks. It\'s quick."')
+      .replace("index.html", "<strong>two to four weeks</strong>.", "<strong>two to four weeks</strong>. It&#39;s&#x20;quick."));
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+});
+
+describe("config and text files", () => {
+  it("warns without a favicon.svg or favicon.png source", async () => {
+    const dir = site((e) => e.remove("assets/images/icons/favicon.svg").replace("index.html", /\s*<link rel="icon" type="image\/svg\+xml"[^>]*>/, ""));
+    await expectMessage(dir, "WARN", /no assets\/images\/icons\/favicon\.svg/);
+  });
+
+  it("warns on relative paths in 404.html", async () => {
+    const dir = site((e) => e.replace("404.html", 'href="/assets/css/404.css"', 'href="assets/css/404.css"'));
+    await expectMessage(dir, "WARN", /relative path assets\/css\/404\.css in 404\.html/);
+  });
+
+  it("checks the security headers", async () => {
+    const noCsp = site((e) => e.replace("_headers", /\s*Content-Security-Policy:[^\n]*/, ""));
+    await expectMessage(noCsp, "FAIL", /_headers has no Content-Security-Policy/);
+    const weak = site((e) => e
+      .replace("_headers", "; frame-ancestors 'none'", "")
+      .replace("_headers", /\s*X-Frame-Options:[^\n]*/, "")
+      .replace("_headers", "geolocation=()", "geolocation=(), interest-cohort=()")
+      .replace("_headers", "https://:project.pages.dev/*", "https://example.net/*"));
+    const results = await run(weak, { htmlValidate: false });
+    const text = results.map((r) => `${r.level} ${r.message}`);
+    expect(text).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^WARN CSP lacks frame-ancestors 'none'/),
+      expect.stringMatching(/^FAIL _headers lacks X-Frame-Options/),
+      expect.stringMatching(/^WARN Permissions-Policy has the obsolete interest-cohort/),
+      expect.stringMatching(/^FAIL _headers lacks the \*\.pages\.dev noindex rules/),
+    ]));
+  });
+
+  it("requires the CSP to allow GA4 when analytics.js loads it", async () => {
+    const dir = site((e) => e.replace("_headers", " https://www.googletagmanager.com", ""));
+    await expectMessage(dir, "FAIL", /CSP in _headers doesn't allow www\.googletagmanager\.com/);
+  });
+
+  it("checks the web manifest", async () => {
+    const M = "assets/images/icons/manifest.webmanifest";
+    await expectMessage(site((e) => e.write(M, "{ not json")), "FAIL", /manifest doesn't parse/);
+    await expectMessage(site((e) => e.replace(M, '"short_name": "Example",', "")), "FAIL", /manifest lacks short_name/);
+    await expectMessage(site((e) => e.replace(M, ', "form_factor": "wide"', "")), "FAIL", /manifest screenshots \(2, wide: 0/);
+  });
+
+  it("follows the icons of manifest shortcuts", async () => {
+    const dir = site((e) => e.replace("assets/images/icons/manifest.webmanifest", '"screenshots": [', '"shortcuts": [{ "name": "Contact", "url": "/", "icons": [{ "src": "/assets/images/icons/missing.png", "sizes": "96x96" }] }],\n  "screenshots": ['));
+    await expectMessage(dir, "FAIL", /broken reference \/assets\/images\/icons\/missing\.png/);
+  });
+
+  it("checks robots.txt and sitemap.xml", async () => {
+    await expectMessage(site((e) => e.replace("robots.txt", "Allow: /", "Disallow: /")), "FAIL", /robots\.txt disallows everything/);
+    const sitemap = site((e) => e
+      .replace("sitemap.xml", "<loc>https://www.example.com/</loc>", "<loc>https://other.example/</loc>")
+      .replace("sitemap.xml", /<lastmod>[^<]*<\/lastmod>/g, ""));
+    const results = await run(sitemap, { htmlValidate: false });
+    const text = results.map((r) => `${r.level} ${r.message}`);
+    expect(text).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^FAIL URL outside https:\/\/www\.example\.com: https:\/\/other\.example\//),
+      expect.stringMatching(/^FAIL sitemap\.xml lacks the canonical URL/),
+      expect.stringMatching(/^WARN sitemap lastmod missing/),
+    ]));
+  });
+
+  it("checks llms.txt", async () => {
+    await expectMessage(site((e) => e.replace("llms.txt", "# Example Studio", "Example Studio")), "FAIL", /llms\.txt must start with '# Name'/);
+    await expectMessage(site((e) => e.write("llms.txt", "# Example Studio\n\nNo links here.\n")), "FAIL", /llms\.txt has no Markdown links/);
+    await expectMessage(site((e) => e.replace("llms.txt", /- \[Maker\][^\n]*\n/, "")), "WARN", /llms\.txt doesn't credit the creator \(maker\.example\)/);
+  });
+
+  it("checks analytics.js", async () => {
+    const A = "assets/js/analytics.js";
+    await expectMessage(site((e) => e.replace(A, "G-TEST", "{{GA4_ID}}")), "FAIL", /analytics\.js still has a placeholder token/);
+    await expectMessage(site((e) => e.replace(A, "www.example.com", "example.org")), "WARN", /hostname check doesn't match the canonical host/);
+    const noPrivacy = site((e) => e.remove("privacy").replace("index.html", '<a href="privacy/">Privacy</a>', "").replace("sitemap.xml", /\s*<url>\s*<loc>https:\/\/www\.example\.com\/privacy\/<\/loc>[\s\S]*?<\/url>/, ""));
+    await expectMessage(noPrivacy, "FAIL", /there is no privacy page/);
+  });
+
+  it("checks the security.txt expiry", async () => {
+    const expiring = (days: number) => site((e) => {
+      const expires = new Date(Date.now() + days * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
+      mkdirSync(path.join(e.dir, ".well-known"), { recursive: true });
+      e.write(".well-known/security.txt", `Contact: mailto:security@example.com\nExpires: ${expires}\n`);
+    });
+    await expectMessage(expiring(-2), "FAIL", /security\.txt expires in -\d+ days/);
+    await expectMessage(expiring(30), "WARN", /security\.txt expires in (29|30) days/);
+  });
+});
+
+describe("references", () => {
+  it("ignores URLs that don't parse", async () => {
+    const dir = site((e) => e.replace("index.html", '<a href="privacy/">Privacy</a>', '<a href="privacy/">Privacy</a> <a href="https://[bad">Bad</a>'));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/\[bad/));
+  });
+
+  it("follows srcset and a folder's index.html", async () => {
+    const dir = site((e) => e.replace("index.html", 'src="assets/images/logo.png" alt', 'src="assets/images/logo.png" srcset="assets/images/logo.png 1x, assets/images/missing@2x.png 2x" alt'));
+    await expectMessage(dir, "FAIL", /broken reference assets\/images\/missing@2x\.png/);
+    const folder = site((e) => e.replace("index.html", 'href="privacy/"', 'href="privacy"'));
+    expect(await messages(folder, "FAIL")).toEqual([]);
+  });
+});
+
+describe("sites missing optional parts", () => {
+  it("reads a missing folder as an empty site", async () => {
+    const results = await run(path.join(tmpdir(), "prumo-missing-" + Date.now()));
+    expect(results).toEqual([expect.objectContaining({ level: "FAIL", message: expect.stringMatching(/index\.html not found/) })]);
+  });
+
+  it("detects GitHub Pages from .nojekyll alone, and checks without a canonical", async () => {
+    const dir = site((e) => e
+      .write(".nojekyll", "")
+      .remove("_headers")
+      .replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    const results = await run(dir, { htmlValidate: false });
+    expect(results).toContainEqual(expect.objectContaining({ level: "INFO", message: "host: github-pages (detected from .nojekyll)" }));
+    expect(results.map((r) => r.message)).toContainEqual(expect.stringMatching(/required files — missing: CNAME/));
+  });
+
+  it("checks CNAME without a canonical", async () => {
+    const dir = site((e) => e.write("CNAME", "www.example.com\n").write(".nojekyll", "").remove("_headers").replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/CNAME .* differs/));
+  });
+
+  it("skips the checks of files the site doesn't have", async () => {
+    const dir = site((e) => e
+      .remove("404.html").remove("robots.txt").remove("sitemap.xml").remove("assets/images/og-image.jpg")
+      .remove("assets/images/icons/manifest.webmanifest").remove("assets/js/analytics.js")
+      .replace("index.html", /\s*<link rel="manifest"[^>]*>/, "")
+      .replace("index.html", /\s*<script defer src="assets\/js\/analytics\.js"><\/script>/, "")
+      .replace("privacy/index.html", /\s*<script defer src="..\/assets\/js\/analytics\.js"><\/script>/, ""));
+    const f = await messages(dir, "FAIL");
+    expect(f).toContainEqual(expect.stringMatching(/required files — missing: 404\.html, robots\.txt, sitemap\.xml, assets\/images\/og-image\.jpg, assets\/js\/analytics\.js, assets\/images\/icons\/manifest\.webmanifest/));
+    expect(f).not.toContainEqual(expect.stringMatching(/manifest doesn't parse|lastmod|robots\.txt lacks|og-image\.jpg \d/));
+  });
+
+  it("ignores analytics.js that doesn't load GA4, and security.txt without Expires", async () => {
+    const dir = site((e) => {
+      e.write("assets/js/analytics.js", "// Cloudflare Web Analytics, loaded by the beacon in index.html\n").remove("privacy");
+      e.replace("index.html", '<a href="privacy/">Privacy</a>', "").replace("index.html", 'id="consent"', 'id="notice"');
+      e.replace("sitemap.xml", /\s*<url>\s*<loc>https:\/\/www\.example\.com\/privacy\/<\/loc>[\s\S]*?<\/url>/, "");
+      mkdirSync(path.join(e.dir, ".well-known"), { recursive: true });
+      e.write(".well-known/security.txt", "Contact: mailto:security@example.com\n");
+    });
+    const f = await messages(dir, "FAIL");
+    expect(f).not.toContainEqual(expect.stringMatching(/consent banner|privacy page/));
+    expect(await messages(dir, "PASS")).not.toContainEqual(expect.stringMatching(/security\.txt expires/));
+  });
+
+  it("reads an image whose header says 0×0 as having no size", async () => {
+    const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0, 0, 0x3b]);
+    await expectMessage(site((e) => e.write("assets/images/og-image.jpg", gif)), "FAIL", /og-image\.jpg \? 0 KB/);
+  });
+
+  it("ignores directory entries that aren't files", async () => {
+    const dir = site((e) => symlinkSync(path.join(e.dir, "index.html"), path.join(e.dir, "link.html")));
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+
+  it("resolves a relative URL from the site root", () => {
+    const s = new Site({ dir: FIXTURE });
+    expect(s.resolve("privacy/", null)).toBe("privacy/index.html");
+    expect(s.resolve("//www.example.com/privacy/", "index.html")).toBe("privacy/index.html");
+  });
+});
+
+describe("pages with unusual markup", () => {
+  const page = (from: string | RegExp, to: string, file = "index.html") => site((e) => e.replace(file, from, to));
+
+  it("handles a page without meta robots", async () => {
+    await expectMessage(site((e) => e.replace("index.html", /\s*<meta name="robots"[^>]*>/, "")), "WARN", /meta robots ''/);
+  });
+
+  it("handles meta tags without content and pages without description or og:image", async () => {
+    const dir = site((e) => e
+      .replace("index.html", 'content="index,follow"', "")
+      .replace("index.html", /\s*<meta name="description"[^>]*>/, "")
+      .replace("index.html", /\s*<meta property="og:image" [^>]*>/, ""));
+    const w = await messages(dir, "WARN");
+    expect(w).toContainEqual(expect.stringMatching(/meta robots ''/));
+    expect(w).toContainEqual(expect.stringMatching(/meta description 0 chars/));
+    await expectMessage(dir, "FAIL", /missing: og:image/);
+  });
+
+  it("handles links without rel or href, and a page without local styles", async () => {
+    const noRel = page("</head>", '<link href="assets/css/site.css"><link rel="preload" as="font"></head>');
+    expect(await messages(noRel, "FAIL")).not.toContainEqual(expect.stringMatching(/page styles/));
+    // a stylesheet link with no href loads nothing: the styles check fails on it
+    await expectMessage(page("</head>", '<link rel="stylesheet"></head>'), "FAIL", /page styles in assets\/css\/ — linked: assets\/css\/site\.css, $/);
+    const none = page(/\s*<link rel="stylesheet" href="assets\/css\/site\.css">/, "");
+    await expectMessage(none, "FAIL", /page styles in assets\/css\/ — linked: none/);
+  });
+
+  it("lets external origins that are already in the CSP through", async () => {
+    const dir = page("</head>", '<script defer src="https://www.googletagmanager.com/gtm.js"></script></head>');
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/not in the CSP/));
+  });
+
+  it("handles a page without images, and images without src", async () => {
+    const noImages = page(/\s*<img src="assets\/images\/logo\.png"[^>]*>/, "");
+    const info = await messages(noImages, "INFO");
+    expect(info).not.toContainEqual(expect.stringMatching(/fetchpriority/));
+    const noSrc = page("</main>", '<img alt="placeholder" width="10" height="10"><a href="/"><img alt="logo" width="10" height="10"></a></main>');
+    expect(await messages(noSrc, "FAIL")).toEqual([]);
+  });
+
+  it("only warns when an aria-label leaves out visible words", async () => {
+    const dir = page('<a href="#faq">Questions</a>', '<a href="#faq" aria-label="Questions and answers">Questions</a> <span aria-label="Rating">★★★</span>');
+    expect(await messages(dir, "WARN")).not.toContainEqual(expect.stringMatching(/aria-label/));
+  });
+
+  it("handles anchors without href, stray closing tags and empty srcset parts", async () => {
+    const dir = page("</main>", '<a id="top">Top</a></div><img src="assets/images/logo.png" srcset="assets/images/logo.png 1x, , assets/images/logo.png 2x" alt="Logo" width="40" height="20"><object data="assets/images/logo.png"></object><meta name="x" data="ignored"></main>');
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+
+  it("reads h1 text with no 4-letter word", async () => {
+    await expectMessage(page("<h1>Web design studio in Lisbon</h1>", "<h1>Hi!</h1>"), "WARN", /<h1> "Hi!" shares no word/);
+  });
+});
+
+describe("JSON-LD shapes", () => {
+  const ld = (json: string) => site((e) => e.replace("index.html", /<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${json}</script>`));
+  const website = '{ "@type": "WebSite", "@id": "https://www.example.com/#website", "creator": { "@id": "https://www.maker.example/#org" } }';
+
+  it("reads a top-level array and a single object", async () => {
+    expect(await messages(ld(`[${website}]`), "FAIL")).toEqual([]);
+    expect(await messages(ld(`{ "@context": "https://schema.org", ${website.slice(1)}`), "FAIL")).toEqual([]);
+  });
+
+  it("reads sameAs as a single value", async () => {
+    await expectMessage(ld(`[${website}, { "@type": "Organization", "@id": "https://www.example.com/#org", "sameAs": "https://www.maker.example/", "makesOffer": {} }]`), "FAIL", /sameAs points to another entity/);
+  });
+
+  it("skips the offer check without a main entity, and the FAQ check without a FAQ", async () => {
+    const dir = ld(`[${website}, { "@type": "Organization", "name": "No id" }]`);
+    const all = await run(dir, { htmlValidate: false });
+    expect(all.map((r) => r.message)).not.toContainEqual(expect.stringMatching(/offers|FAQPage/));
+  });
+
+  const faq = (main: string) => ld(`[${website}, { "@type": "FAQPage", "@id": "https://www.example.com/#faq", "mainEntity": ${main} }]`);
+
+  it("ignores a FAQ mainEntity that isn't a list (no questions are checked)", async () => {
+    const results = await run(faq('{ "@type": "Question", "name": "Q" }'), { htmlValidate: false });
+    expect(results).toContainEqual(expect.objectContaining({ level: "PASS", message: "FAQPage answers match the visible text" }));
+  });
+
+  it("treats an answer without text, or that isn't an object, as empty", async () => {
+    expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": { "@type": "Answer" } }]'), "FAIL")).toEqual([]);
+    expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": "Yes" }]'), "FAIL")).toEqual([]);
+  });
+});
+
+describe("manifest edge cases", () => {
+  const M = "assets/images/icons/manifest.webmanifest";
+
+  it("ignores icons without src or sizes, and screenshots that aren't a list", async () => {
+    const dir = site((e) => e
+      .replace(M, '{ "src": "/assets/images/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }', '{ "src": "/assets/images/icons/icon-192.png", "sizes": 192 }, { "sizes": "48x48" }'));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/icon-192\.png is/));
+    await expectMessage(site((e) => e.replace(M, /"screenshots": \[[\s\S]*?\]/, '"screenshots": "none"')), "FAIL", /manifest screenshots \(0, wide: 0/);
+  });
+
+  it("ignores shortcut icons whose src isn't a string", async () => {
+    const dir = site((e) => e.replace(M, '"screenshots": [', '"shortcuts": [{ "name": "Contact", "url": "/", "icons": [{ "src": 1 }] }],\n  "screenshots": ['));
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+});
+
+describe("404 page", () => {
+  it("ignores links without href", async () => {
+    const dir = site((e) => e.replace("404.html", "</head>", '<link rel="preconnect"></head>'));
+    expect(await messages(dir, "WARN")).not.toContainEqual(expect.stringMatching(/relative path/));
   });
 });
 
