@@ -2,6 +2,16 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.1.5](https://github.com/r3m-tech/prumo/compare/v1.1.4...v1.1.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* don't crash on a numeric entity past U+10FFFF in a page with a FAQ ([60e197c](https://github.com/r3m-tech/prumo/commit/60e197c68ba8f0c6d5e7b61b25657390f3cba26c))
+* don't crash on a stray % in a link or an in-page anchor ([60e197c](https://github.com/r3m-tech/prumo/commit/60e197c68ba8f0c6d5e7b61b25657390f3cba26c))
+* don't crash on JSON-LD nested thousands of levels deep (deeper than 64 levels is ignored, with a warning) ([60e197c](https://github.com/r3m-tech/prumo/commit/60e197c68ba8f0c6d5e7b61b25657390f3cba26c))
+* report a canonical that isn't an absolute URL instead of crashing ([60e197c](https://github.com/r3m-tech/prumo/commit/60e197c68ba8f0c6d5e7b61b25657390f3cba26c))
+
 ## [1.1.4](https://github.com/r3m-tech/prumo/compare/v1.1.3...v1.1.4) (2026-11-29)
 
 
