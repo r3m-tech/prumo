@@ -1,0 +1,16 @@
+name: New check or option
+description: Something Prumo should check, or a way to configure an existing check.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong on a site today that Prumo doesn't catch, or why a check doesn't fit your site.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What the check would look at, and whether it should fail or warn.

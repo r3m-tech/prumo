@@ -1,6 +1,8 @@
 # Prumo
 
 [![CI](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml/badge.svg)](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/r3m-tech/prumo/graph/badge.svg)](https://codecov.io/gh/r3m-tech/prumo)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/r3m-tech/prumo/badge)](https://scorecard.dev/viewer/?uri=github.com/r3m-tech/prumo)
 
 Static site check. *Prumo* is Portuguese for a plumb line, the tool that tells whether a wall is straight. This GitHub Action checks a static site, published from a `docs/` folder, against one shared standard: references, sitemap, SEO and JSON-LD, accessibility basics, security headers, web manifest and valid HTML. It reads the files only; nothing is fetched from the live site.
 
@@ -71,7 +73,7 @@ node dist/cli.js path/to/docs [--creator ID] [--ignore-unused GLOB]
 
 ## Development
 
-Node 24. `npm run all` type-checks, runs the tests and rebuilds `dist/`, which is committed (the action runs it directly). CI fails when `dist/` doesn't match the source.
+Node 24. `npm run all` type-checks, runs the tests and rebuilds `dist/`, which is committed (the action runs it directly). CI fails when `dist/` doesn't match the source, when coverage drops below the thresholds in `vitest.config.ts` (reported to Codecov), or when actionlint or zizmor find a problem in the workflows. See [CONTRIBUTING.md](CONTRIBUTING.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
 
 PR titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `ci:`, `chore:` …), checked in CI: they become the commits on `main` and the changelog.
 

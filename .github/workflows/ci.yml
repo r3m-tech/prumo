@@ -15,6 +15,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Codecov upload with OIDC (no token stored)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,9 +31,18 @@ jobs:
       - name: Types
         id: types
         run: npm run typecheck
-      - name: Tests
+      - name: Tests with coverage
+        id: tests
         if: ${{ !cancelled() }}
-        run: npm test
+        run: npm run test:coverage
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
       - name: dist/ matches the source
         if: ${{ !cancelled() }}
         run: |
@@ -51,4 +63,29 @@ jobs:
           creator: https://www.maker.example/#org
           fail-on-warning: true
       - name: Outputs
-        run: test "${{ steps.check.outputs.failures }}" = 0 && test "${{ steps.check.outputs.warnings }}" = 0
+        env:
+          FAILURES: ${{ steps.check.outputs.failures }}
+          WARNINGS: ${{ steps.check.outputs.warnings }}
+        run: test "$FAILURES" = 0 && test "$WARNINGS" = 0
+
+  # The workflows themselves: actionlint (syntax, expressions, shellcheck on run: scripts) and
+  # zizmor (security: injection through ${{ }}, risky triggers, broad permissions, credentials
+  # left on disk). zizmor's findings also go to the Security tab (code scanning).
+  workflows:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        with:
+          version: 1.7.12
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
