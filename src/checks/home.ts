@@ -2,6 +2,7 @@ import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { clean, words, type Page } from "../html.js";
 import { imageDims } from "../images.js";
+import { parseUrl, safeDecode } from "../url.js";
 
 const META = [
   "og:type", "og:site_name", "og:locale", "og:url", "og:title", "og:description", "og:image",
@@ -23,7 +24,9 @@ export function checkHome(site: Site, report: Report): Set<string> {
 
   // --- head ------------------------------------------------------------------
   const canon = site.canonical;
-  if (!canon) report.fail("no <link rel=canonical>", F);
+  if (!canon) {
+    if (!site.invalidCanonical) report.fail("no <link rel=canonical>", F);
+  }
   else {
     const u = new URL(canon);
     const good = u.protocol === "https:" && u.hostname.startsWith("www.") && canon.endsWith("/");
@@ -53,9 +56,13 @@ export function checkHome(site: Site, report: Report): Set<string> {
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
 
   for (const l of p.links) {
-    if (l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "")) external.add(new URL(l.attrs.href!).host);
+    const host = l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href!)?.host : undefined;
+    if (host) external.add(host);
   }
-  for (const s of p.scripts) if (/^https?:/.test(s.attrs.src ?? "")) external.add(new URL(s.attrs.src!).host);
+  for (const s of p.scripts) {
+    const host = /^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src!)?.host : undefined;
+    if (host) external.add(host);
+  }
 
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
@@ -155,7 +162,7 @@ function checkLinks(report: Report, p: Page, F: string): void {
   }
   const bad = p.anchors.filter((a) => {
     const href = a.attrs.href ?? "";
-    return href.startsWith("#") && href.length > 1 && !p.ids.has(decodeURIComponent(href.slice(1)));
+    return href.startsWith("#") && href.length > 1 && !p.ids.has(safeDecode(href.slice(1)));
   });
   for (const a of bad) report.fail(`in-page anchor ${a.attrs.href} points to no id`, F, a.line);
   if (!bad.length) report.pass("in-page anchors point to existing ids");
@@ -170,6 +177,10 @@ function checkJsonLd(site: Site, report: Report, p: Page, F: string, canon: stri
   for (const block of p.jsonld) {
     try {
       const data: unknown = JSON.parse(block.text);
+      // Deeply nested values would overflow the stack of the recursive checks below (and of String()).
+      if (limitDepth(data, MAX_JSONLD_DEPTH)) {
+        report.warn(`JSON-LD nested deeper than ${MAX_JSONLD_DEPTH} levels: the deeper values are ignored`, F, block.line);
+      }
       const graph = isNode(data) && Array.isArray(data["@graph"]) ? data["@graph"] : Array.isArray(data) ? data : [data];
       nodes.push(...graph.filter(isNode));
     } catch (e) {
@@ -232,6 +243,32 @@ function checkJsonLd(site: Site, report: Report, p: Page, F: string, canon: stri
   }
 }
 
+/** Real JSON-LD is a few levels deep; this is far above it and far below a stack overflow. */
+const MAX_JSONLD_DEPTH = 64;
+
+/**
+ * Replaces, in place, every object or array nested deeper than `max` levels with null, without
+ * recursion (the input comes from the audited site and can be nested thousands of levels).
+ * Returns whether anything was cut.
+ */
+function limitDepth(root: unknown, max: number): boolean {
+  let cut = false;
+  const stack: [Record<string, unknown> | unknown[], number][] = [];
+  if (typeof root === "object" && root !== null) stack.push([root as Record<string, unknown>, 1]);
+  while (stack.length) {
+    const [container, depth] = stack.pop()!;
+    for (const key of Object.keys(container)) {
+      const value = (container as Record<string, unknown>)[key];
+      if (typeof value !== "object" || value === null) continue;
+      if (depth >= max) {
+        (container as Record<string, unknown>)[key] = null;
+        cut = true;
+      } else stack.push([value as Record<string, unknown>, depth + 1]);
+    }
+  }
+  return cut;
+}
+
 function isNode(x: unknown): x is Node {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
@@ -244,21 +281,22 @@ function hasReview(o: unknown): boolean {
 }
 
 function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return undefined;
-  }
+  return parseUrl(url)?.hostname.replace(/^www\./, "");
 }
 
 function decodeEntities(s: string): string {
   return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (match, n) => fromCodePoint(Number(n), match))
+    .replace(/&#x([0-9a-f]+);/gi, (match, n) => fromCodePoint(parseInt(n, 16), match))
     .replace(/&nbsp;/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
+}
+
+/** The character for a numeric entity, or the entity as written when it is past U+10FFFF (as browsers keep it). */
+function fromCodePoint(code: number, entity: string): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
 }

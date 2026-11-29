@@ -780,6 +780,46 @@ describe("404 page", () => {
   });
 });
 
+describe("malformed URLs (found by fuzzing)", () => {
+  it("reports a canonical that isn't a URL instead of crashing", async () => {
+    const dir = site((e) => e.replace("index.html", 'rel="canonical" href="https://www.example.com/"', 'rel="canonical" href="("'));
+    const f = fails(await run(dir, { htmlValidate: false }));
+    expect(f).toContainEqual(expect.objectContaining({ message: 'canonical "(" is not an absolute https URL', file: "index.html" }));
+    expect(f.map((r) => r.message)).not.toContainEqual(expect.stringMatching(/no <link rel=canonical>/));
+  });
+
+  it("doesn't crash on a stray % in a link or an anchor", async () => {
+    const dir = site((e) => e.replace("index.html", '<a href="privacy/">Privacy</a>', '<a href="privacy/">Privacy</a> <a href="100%">Full</a> <a href="#%">Top</a>'));
+    const f = fails(await run(dir, { htmlValidate: false }));
+    expect(f.map((r) => r.message)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/broken reference 100%/),
+      expect.stringMatching(/in-page anchor #% points to no id/),
+    ]));
+  });
+
+  it("doesn't crash on a numeric entity past U+10FFFF on a page with a FAQ", async () => {
+    const dir = site((e) => e.replace("index.html", "<strong>two to four weeks</strong>.", "<strong>two to four weeks</strong>. &#99999999; &#x110000;"));
+    expect(fails(await run(dir, { htmlValidate: false }))).toEqual([]);
+  });
+
+  it("doesn't crash on JSON-LD nested thousands of levels deep", async () => {
+    const deep = "[".repeat(20_000) + "]".repeat(20_000);
+    for (const [where, node] of [
+      ["a property", `{ "@type": "Thing", "@id": "https://www.example.com/#x", "extra": ${deep} },`],
+      ["@type", `{ "@type": ${deep}, "@id": "https://www.example.com/#x" },`],
+      ["@id", `{ "@type": "Thing", "@id": ${deep} },`],
+    ]) {
+      const dir = site((e) => e.replace("index.html", '"@graph": [', `"@graph": [${node}`));
+      const w = await messages(dir, "WARN");
+      expect(w, where).toContainEqual(expect.stringMatching(/JSON-LD nested deeper than 64 levels/));
+    }
+  });
+
+  it("rejects a site option that isn't a URL with a clear message", async () => {
+    await expect(run(site(), { site: "www.example.com" })).rejects.toThrow("site is not an absolute URL: www.example.com");
+  });
+});
+
 function writeSecurityTxt(dir: string): void {
   const expires = new Date(Date.now() + 300 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
   const wk = path.join(dir, ".well-known");

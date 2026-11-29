@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parsePage, type Page } from "./html.js";
+import { parseUrl, safeDecode } from "./url.js";
 
 export type Host = "cloudflare-pages" | "github-pages";
 
@@ -26,8 +27,10 @@ export class Site {
   readonly files: string[];
   readonly pages = new Map<string, Page>();
   readonly origin: string | undefined;
-  /** The canonical URL of the home page, as written (https://www.example.com/). */
+  /** The canonical URL of the home page, as written (https://www.example.com/), when it is an absolute URL. */
   readonly canonical: string | undefined;
+  /** The canonical's href when it isn't an absolute URL (reported, and ignored as the site URL). */
+  readonly invalidCanonical: string | undefined;
   readonly host: Host;
   /** How the host was chosen, for the report. */
   readonly hostReason: string;
@@ -36,11 +39,15 @@ export class Site {
     this.root = path.resolve(options.dir);
     this.files = existsSync(this.root) ? walk(this.root).sort() : [];
     const home = this.has("index.html") ? this.read("index.html") : "";
-    this.canonical = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i
+    const href = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i
       .exec(home)?.[0]
       .match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
+    const absolute = href !== undefined && /^https?:$/.test(parseUrl(href)?.protocol ?? "");
+    this.canonical = absolute ? href : undefined;
+    this.invalidCanonical = href !== undefined && !absolute ? href : undefined;
+    if (options.site !== undefined && !parseUrl(options.site)) throw new Error(`site is not an absolute URL: ${options.site}`);
     const site = options.site ?? this.canonical;
-    this.origin = site ? new URL(site).origin : undefined;
+    this.origin = site ? parseUrl(site)!.origin : undefined;
     if (options.host && options.host !== "auto") {
       this.host = options.host;
       this.hostReason = "set in the workflow";
@@ -99,16 +106,11 @@ export class Site {
     const raw = url.trim();
     if (!raw || raw.startsWith("#") || raw.startsWith("?")) return undefined;
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) {
-      let u: URL;
-      try {
-        u = new URL(raw.startsWith("//") ? "https:" + raw : raw);
-      } catch {
-        return undefined;
-      }
-      if (!this.origin || u.origin !== this.origin) return undefined;
-      return this.toFile(decodeURIComponent(u.pathname));
+      const u = parseUrl(raw.startsWith("//") ? "https:" + raw : raw);
+      if (!u || !this.origin || u.origin !== this.origin) return undefined;
+      return this.toFile(safeDecode(u.pathname));
     }
-    const pathname = decodeURIComponent(raw.split(/[?#]/)[0]!);
+    const pathname = safeDecode(raw.split(/[?#]/)[0]!);
     if (pathname.startsWith("/")) return this.toFile(pathname);
     const base = from === null ? "/" : "/" + path.posix.dirname(from) + "/";
     return this.toFile(path.posix.join(base, pathname) + (pathname.endsWith("/") ? "/" : ""));

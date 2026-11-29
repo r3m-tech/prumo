@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { imageDims } from "../images.js";
+import { parseUrl } from "../url.js";
 
 const REQUIRED = [
   "index.html", "404.html", "robots.txt", "sitemap.xml", "llms.txt", "favicon.ico",
@@ -142,8 +143,8 @@ export function checkTextFiles(site: Site, report: Report): void {
     if (!/\[[^\]]+\]\(https?:\/\/[^)]+\)/.test(t)) report.fail("llms.txt has no Markdown links ([name](url)); Lighthouse fails it", "llms.txt");
     const creator = site.options.creator;
     if (creator) {
-      const host = new URL(creator).hostname.replace(/^www\./, "");
-      if (!t.includes(host)) report.warn(`llms.txt doesn't credit the creator (${host})`, "llms.txt");
+      const host = parseUrl(creator)?.hostname.replace(/^www\./, "");
+      if (host && !t.includes(host)) report.warn(`llms.txt doesn't credit the creator (${host})`, "llms.txt");
     }
   }
   const A = "assets/js/analytics.js";

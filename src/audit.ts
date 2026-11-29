@@ -15,6 +15,7 @@ export async function audit(options: Options): Promise<Report> {
     report.fail(`${options.dir}/index.html not found`);
     return report;
   }
+  if (site.invalidCanonical) report.fail(`canonical "${site.invalidCanonical}" is not an absolute https URL`, "index.html");
   if (!site.origin) report.warn("no site URL: pass `site` or add <link rel=canonical> to index.html");
 
   checkStructure(site, report);
