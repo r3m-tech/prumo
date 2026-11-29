@@ -1,0 +1,55 @@
+# Release Please: on every push to main it opens or updates a "chore(main): release X.Y.Z" PR with
+# the CHANGELOG.md and the package.json version, worked out from the Conventional Commits merged
+# since the last release (feat → minor, fix → patch, feat! → major). Merging that PR tags vX.Y.Z,
+# publishes the GitHub release with the same notes, and moves the major tag (v1) to it, which is
+# what `uses: r3m-tech/prumo@v1` follows.
+#
+# Runs as the r3m-tech-release GitHub App: the v* tags are protected (ruleset "Release tags"; the
+# App is on its bypass list), and PRs opened by the App, unlike GITHUB_TOKEN's, trigger CI.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - if: ${{ steps.release.outputs.release_created }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token }}
+          fetch-depth: 0
+
+      - name: Move the major tag to this release
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          MAJOR: v${{ steps.release.outputs.major }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          git config user.name "r3m-tech-release[bot]"
+          git config user.email "362824493+r3m-tech-release[bot]@users.noreply.github.com"
+          git tag -fa "$MAJOR" -m "$MAJOR → $TAG" "$SHA"
+          git push -f origin "refs/tags/$MAJOR"

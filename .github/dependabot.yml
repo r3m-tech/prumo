@@ -1,0 +1,19 @@
+# Daily update PRs, one per dependency (no groups, so each bump can be accepted or ignored
+# on its own). GitHub Actions are pinned to commit SHAs; Dependabot bumps the SHA together
+# with its `# vX.Y.Z` comment.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    commit-message:
+      prefix: ci(deps)
