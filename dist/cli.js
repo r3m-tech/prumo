@@ -16580,8 +16580,7 @@ function checkReferences(site, report2) {
         continue;
       }
       ref("sitemap.xml", line, url, null);
-      const file = site.resolve(url, null);
-      if (file) listed.add(file);
+      listed.add(site.resolve(url, null));
     }
   }
   for (const name of ["robots.txt", "llms.txt"]) {
@@ -17838,7 +17837,6 @@ function checkHome(site, report2) {
   const F = "index.html";
   const external = /* @__PURE__ */ new Set();
   const p = site.pages.get(F);
-  if (!p) return external;
   if (/data:image/.test(p.source)) report2.fail("base64 data:image in the page (move it to assets/images/)", F);
   const canon = site.canonical;
   if (!canon) report2.fail("no <link rel=canonical>", F);

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { audit, type Options } from "../src/audit.js";
 import type { Result } from "../src/report.js";
+import { Site } from "../src/site.js";
 
 const FIXTURE = path.join(import.meta.dirname, "fixtures/good/docs");
 const CREATOR = "https://www.maker.example/#org";
@@ -603,6 +604,174 @@ describe("references", () => {
     await expectMessage(dir, "FAIL", /broken reference assets\/images\/missing@2x\.png/);
     const folder = site((e) => e.replace("index.html", 'href="privacy/"', 'href="privacy"'));
     expect(await messages(folder, "FAIL")).toEqual([]);
+  });
+});
+
+describe("sites missing optional parts", () => {
+  it("reads a missing folder as an empty site", async () => {
+    const results = await run(path.join(tmpdir(), "prumo-missing-" + Date.now()));
+    expect(results).toEqual([expect.objectContaining({ level: "FAIL", message: expect.stringMatching(/index\.html not found/) })]);
+  });
+
+  it("detects GitHub Pages from .nojekyll alone, and checks without a canonical", async () => {
+    const dir = site((e) => e
+      .write(".nojekyll", "")
+      .remove("_headers")
+      .replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    const results = await run(dir, { htmlValidate: false });
+    expect(results).toContainEqual(expect.objectContaining({ level: "INFO", message: "host: github-pages (detected from .nojekyll)" }));
+    expect(results.map((r) => r.message)).toContainEqual(expect.stringMatching(/required files — missing: CNAME/));
+  });
+
+  it("checks CNAME without a canonical", async () => {
+    const dir = site((e) => e.write("CNAME", "www.example.com\n").write(".nojekyll", "").remove("_headers").replace("index.html", /\s*<link rel="canonical"[^>]*>/, ""));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/CNAME .* differs/));
+  });
+
+  it("skips the checks of files the site doesn't have", async () => {
+    const dir = site((e) => e
+      .remove("404.html").remove("robots.txt").remove("sitemap.xml").remove("assets/images/og-image.jpg")
+      .remove("assets/images/icons/manifest.webmanifest").remove("assets/js/analytics.js")
+      .replace("index.html", /\s*<link rel="manifest"[^>]*>/, "")
+      .replace("index.html", /\s*<script defer src="assets\/js\/analytics\.js"><\/script>/, "")
+      .replace("privacy/index.html", /\s*<script defer src="..\/assets\/js\/analytics\.js"><\/script>/, ""));
+    const f = await messages(dir, "FAIL");
+    expect(f).toContainEqual(expect.stringMatching(/required files — missing: 404\.html, robots\.txt, sitemap\.xml, assets\/images\/og-image\.jpg, assets\/js\/analytics\.js, assets\/images\/icons\/manifest\.webmanifest/));
+    expect(f).not.toContainEqual(expect.stringMatching(/manifest doesn't parse|lastmod|robots\.txt lacks|og-image\.jpg \d/));
+  });
+
+  it("ignores analytics.js that doesn't load GA4, and security.txt without Expires", async () => {
+    const dir = site((e) => {
+      e.write("assets/js/analytics.js", "// Cloudflare Web Analytics, loaded by the beacon in index.html\n").remove("privacy");
+      e.replace("index.html", '<a href="privacy/">Privacy</a>', "").replace("index.html", 'id="consent"', 'id="notice"');
+      e.replace("sitemap.xml", /\s*<url>\s*<loc>https:\/\/www\.example\.com\/privacy\/<\/loc>[\s\S]*?<\/url>/, "");
+      mkdirSync(path.join(e.dir, ".well-known"), { recursive: true });
+      e.write(".well-known/security.txt", "Contact: mailto:security@example.com\n");
+    });
+    const f = await messages(dir, "FAIL");
+    expect(f).not.toContainEqual(expect.stringMatching(/consent banner|privacy page/));
+    expect(await messages(dir, "PASS")).not.toContainEqual(expect.stringMatching(/security\.txt expires/));
+  });
+
+  it("reads an image whose header says 0×0 as having no size", async () => {
+    const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0, 0, 0x3b]);
+    await expectMessage(site((e) => e.write("assets/images/og-image.jpg", gif)), "FAIL", /og-image\.jpg \? 0 KB/);
+  });
+
+  it("ignores directory entries that aren't files", async () => {
+    const dir = site((e) => symlinkSync(path.join(e.dir, "index.html"), path.join(e.dir, "link.html")));
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+
+  it("resolves a relative URL from the site root", () => {
+    const s = new Site({ dir: FIXTURE });
+    expect(s.resolve("privacy/", null)).toBe("privacy/index.html");
+    expect(s.resolve("//www.example.com/privacy/", "index.html")).toBe("privacy/index.html");
+  });
+});
+
+describe("pages with unusual markup", () => {
+  const page = (from: string | RegExp, to: string, file = "index.html") => site((e) => e.replace(file, from, to));
+
+  it("handles a page without meta robots", async () => {
+    await expectMessage(site((e) => e.replace("index.html", /\s*<meta name="robots"[^>]*>/, "")), "WARN", /meta robots ''/);
+  });
+
+  it("handles meta tags without content and pages without description or og:image", async () => {
+    const dir = site((e) => e
+      .replace("index.html", 'content="index,follow"', "")
+      .replace("index.html", /\s*<meta name="description"[^>]*>/, "")
+      .replace("index.html", /\s*<meta property="og:image" [^>]*>/, ""));
+    const w = await messages(dir, "WARN");
+    expect(w).toContainEqual(expect.stringMatching(/meta robots ''/));
+    expect(w).toContainEqual(expect.stringMatching(/meta description 0 chars/));
+    await expectMessage(dir, "FAIL", /missing: og:image/);
+  });
+
+  it("handles links without rel or href, and a page without local styles", async () => {
+    const noRel = page("</head>", '<link href="assets/css/site.css"><link rel="preload" as="font"></head>');
+    expect(await messages(noRel, "FAIL")).not.toContainEqual(expect.stringMatching(/page styles/));
+    // a stylesheet link with no href loads nothing: the styles check fails on it
+    await expectMessage(page("</head>", '<link rel="stylesheet"></head>'), "FAIL", /page styles in assets\/css\/ — linked: assets\/css\/site\.css, $/);
+    const none = page(/\s*<link rel="stylesheet" href="assets\/css\/site\.css">/, "");
+    await expectMessage(none, "FAIL", /page styles in assets\/css\/ — linked: none/);
+  });
+
+  it("lets external origins that are already in the CSP through", async () => {
+    const dir = page("</head>", '<script defer src="https://www.googletagmanager.com/gtm.js"></script></head>');
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/not in the CSP/));
+  });
+
+  it("handles a page without images, and images without src", async () => {
+    const noImages = page(/\s*<img src="assets\/images\/logo\.png"[^>]*>/, "");
+    const info = await messages(noImages, "INFO");
+    expect(info).not.toContainEqual(expect.stringMatching(/fetchpriority/));
+    const noSrc = page("</main>", '<img alt="placeholder" width="10" height="10"><a href="/"><img alt="logo" width="10" height="10"></a></main>');
+    expect(await messages(noSrc, "FAIL")).toEqual([]);
+  });
+
+  it("only warns when an aria-label leaves out visible words", async () => {
+    const dir = page('<a href="#faq">Questions</a>', '<a href="#faq" aria-label="Questions and answers">Questions</a> <span aria-label="Rating">★★★</span>');
+    expect(await messages(dir, "WARN")).not.toContainEqual(expect.stringMatching(/aria-label/));
+  });
+
+  it("handles anchors without href, stray closing tags and empty srcset parts", async () => {
+    const dir = page("</main>", '<a id="top">Top</a></div><img src="assets/images/logo.png" srcset="assets/images/logo.png 1x, , assets/images/logo.png 2x" alt="Logo" width="40" height="20"><object data="assets/images/logo.png"></object><meta name="x" data="ignored"></main>');
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+
+  it("reads h1 text with no 4-letter word", async () => {
+    await expectMessage(page("<h1>Web design studio in Lisbon</h1>", "<h1>Hi!</h1>"), "WARN", /<h1> "Hi!" shares no word/);
+  });
+});
+
+describe("JSON-LD shapes", () => {
+  const ld = (json: string) => site((e) => e.replace("index.html", /<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">${json}</script>`));
+  const website = '{ "@type": "WebSite", "@id": "https://www.example.com/#website", "creator": { "@id": "https://www.maker.example/#org" } }';
+
+  it("reads a top-level array and a single object", async () => {
+    expect(await messages(ld(`[${website}]`), "FAIL")).toEqual([]);
+    expect(await messages(ld(`{ "@context": "https://schema.org", ${website.slice(1)}`), "FAIL")).toEqual([]);
+  });
+
+  it("reads sameAs as a single value", async () => {
+    await expectMessage(ld(`[${website}, { "@type": "Organization", "@id": "https://www.example.com/#org", "sameAs": "https://www.maker.example/", "makesOffer": {} }]`), "FAIL", /sameAs points to another entity/);
+  });
+
+  it("skips the offer check without a main entity, and the FAQ check without a FAQ", async () => {
+    const dir = ld(`[${website}, { "@type": "Organization", "name": "No id" }]`);
+    const all = await run(dir, { htmlValidate: false });
+    expect(all.map((r) => r.message)).not.toContainEqual(expect.stringMatching(/offers|FAQPage/));
+  });
+
+  it("reads FAQ questions given as one object, and answers without text", async () => {
+    const faq = (main: string) => ld(`[${website}, { "@type": "FAQPage", "@id": "https://www.example.com/#faq", "mainEntity": ${main} }]`);
+    expect(await messages(faq('{ "@type": "Question", "name": "Q" }'), "FAIL")).toEqual([]);
+    expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": { "@type": "Answer" } }]'), "FAIL")).toEqual([]);
+    expect(await messages(faq('[{ "@type": "Question", "name": "Q", "acceptedAnswer": "Yes" }]'), "FAIL")).toEqual([]);
+  });
+});
+
+describe("manifest edge cases", () => {
+  const M = "assets/images/icons/manifest.webmanifest";
+
+  it("ignores icons without src or sizes, and screenshots that aren't a list", async () => {
+    const dir = site((e) => e
+      .replace(M, '{ "src": "/assets/images/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }', '{ "src": "/assets/images/icons/icon-192.png", "sizes": 192 }, { "sizes": "48x48" }'));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/icon-192\.png is/));
+    await expectMessage(site((e) => e.replace(M, /"screenshots": \[[\s\S]*?\]/, '"screenshots": "none"')), "FAIL", /manifest screenshots \(0, wide: 0/);
+  });
+
+  it("ignores shortcut icons whose src isn't a string", async () => {
+    const dir = site((e) => e.replace(M, '"screenshots": [', '"shortcuts": [{ "name": "Contact", "url": "/", "icons": [{ "src": 1 }] }],\n  "screenshots": ['));
+    expect(await messages(dir, "FAIL")).toEqual([]);
+  });
+});
+
+describe("404 page", () => {
+  it("ignores links without href", async () => {
+    const dir = site((e) => e.replace("404.html", "</head>", '<link rel="preconnect"></head>'));
+    expect(await messages(dir, "WARN")).not.toContainEqual(expect.stringMatching(/relative path/));
   });
 });
 

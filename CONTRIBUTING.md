@@ -21,8 +21,8 @@ node dist/cli.js path/to/docs   # run it on a site
   becomes the commit on `main` and the [changelog](CHANGELOG.md) entry; a breaking change is
   `feat!:` with a `BREAKING CHANGE:` note.
 - **Tests:** a new or changed check comes with a test in `test/audit.test.ts` that edits the
-  good fixture (`test/fixtures/good/docs`) to trigger it. Coverage may not drop (thresholds in
-  `vitest.config.ts`).
+  good fixture (`test/fixtures/good/docs`) to trigger it. Coverage is 100% (lines, statements,
+  functions and branches; `vitest.config.ts`): test both outcomes of every check.
 - **`dist/` is committed**: the action runs it directly. Run `npm run build` and commit it; CI
   fails when it doesn't match the source.
 - **Workflows** are checked by actionlint and zizmor; every action is pinned to a commit SHA
