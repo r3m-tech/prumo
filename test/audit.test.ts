@@ -132,6 +132,12 @@ describe("home page", () => {
     await expectOneFail(dir, /#nowhere points to no id/);
   });
 
+  it("only notes a missing fetchpriority, since the LCP element may be text", async () => {
+    const results = await run(site((e) => e.replace("index.html", ' fetchpriority="high"', "")));
+    expect(warns(results)).toEqual([]);
+    expect(results).toContainEqual(expect.objectContaining({ level: "INFO", message: expect.stringMatching(/no image with fetchpriority="high" \(fine if the LCP element is text/) }));
+  });
+
   it("reports an image without alt", async () => {
     const dir = site((e) => e.replace("index.html", ' alt="Example Studio"', ""));
     const f = fails(await run(dir, { htmlValidate: false }));
