@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { Report } from "../report.js";
 import type { Site } from "../site.js";
+import { safeDecode } from "../url.js";
 
 /** Files nothing links to on purpose. */
 const NOT_REFERENCED = [
@@ -34,7 +35,7 @@ export function checkReferences(site: Site, report: Report): void {
     used.add(file);
     // An #id into an SVG (an icon sprite) must exist in that SVG.
     const fragment = url.split("#")[1];
-    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape(decodeURIComponent(fragment))}["']`).test(site.read(file))) {
+    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape(safeDecode(fragment))}["']`).test(site.read(file))) {
       report.fail(`broken reference ${url}: no id="${fragment}" in ${file}`, from, line);
     }
   };

@@ -780,6 +780,28 @@ describe("404 page", () => {
   });
 });
 
+describe("malformed URLs (found by fuzzing)", () => {
+  it("reports a canonical that isn't a URL instead of crashing", async () => {
+    const dir = site((e) => e.replace("index.html", 'rel="canonical" href="https://www.example.com/"', 'rel="canonical" href="("'));
+    const f = fails(await run(dir, { htmlValidate: false }));
+    expect(f).toContainEqual(expect.objectContaining({ message: 'canonical "(" is not an absolute https URL', file: "index.html" }));
+    expect(f.map((r) => r.message)).not.toContainEqual(expect.stringMatching(/no <link rel=canonical>/));
+  });
+
+  it("doesn't crash on a stray % in a link or an anchor", async () => {
+    const dir = site((e) => e.replace("index.html", '<a href="privacy/">Privacy</a>', '<a href="privacy/">Privacy</a> <a href="100%">Full</a> <a href="#%">Top</a>'));
+    const f = fails(await run(dir, { htmlValidate: false }));
+    expect(f.map((r) => r.message)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/broken reference 100%/),
+      expect.stringMatching(/in-page anchor #% points to no id/),
+    ]));
+  });
+
+  it("rejects a site option that isn't a URL with a clear message", async () => {
+    await expect(run(site(), { site: "www.example.com" })).rejects.toThrow("site is not an absolute URL: www.example.com");
+  });
+});
+
 function writeSecurityTxt(dir: string): void {
   const expires = new Date(Date.now() + 300 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
   const wk = path.join(dir, ".well-known");

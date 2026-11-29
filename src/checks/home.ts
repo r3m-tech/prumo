@@ -2,6 +2,7 @@ import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { clean, words, type Page } from "../html.js";
 import { imageDims } from "../images.js";
+import { parseUrl, safeDecode } from "../url.js";
 
 const META = [
   "og:type", "og:site_name", "og:locale", "og:url", "og:title", "og:description", "og:image",
@@ -23,7 +24,9 @@ export function checkHome(site: Site, report: Report): Set<string> {
 
   // --- head ------------------------------------------------------------------
   const canon = site.canonical;
-  if (!canon) report.fail("no <link rel=canonical>", F);
+  if (!canon) {
+    if (!site.invalidCanonical) report.fail("no <link rel=canonical>", F);
+  }
   else {
     const u = new URL(canon);
     const good = u.protocol === "https:" && u.hostname.startsWith("www.") && canon.endsWith("/");
@@ -53,9 +56,13 @@ export function checkHome(site: Site, report: Report): Set<string> {
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
 
   for (const l of p.links) {
-    if (l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "")) external.add(new URL(l.attrs.href!).host);
+    const host = l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href!)?.host : undefined;
+    if (host) external.add(host);
   }
-  for (const s of p.scripts) if (/^https?:/.test(s.attrs.src ?? "")) external.add(new URL(s.attrs.src!).host);
+  for (const s of p.scripts) {
+    const host = /^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src!)?.host : undefined;
+    if (host) external.add(host);
+  }
 
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
@@ -155,7 +162,7 @@ function checkLinks(report: Report, p: Page, F: string): void {
   }
   const bad = p.anchors.filter((a) => {
     const href = a.attrs.href ?? "";
-    return href.startsWith("#") && href.length > 1 && !p.ids.has(decodeURIComponent(href.slice(1)));
+    return href.startsWith("#") && href.length > 1 && !p.ids.has(safeDecode(href.slice(1)));
   });
   for (const a of bad) report.fail(`in-page anchor ${a.attrs.href} points to no id`, F, a.line);
   if (!bad.length) report.pass("in-page anchors point to existing ids");
@@ -244,11 +251,7 @@ function hasReview(o: unknown): boolean {
 }
 
 function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return undefined;
-  }
+  return parseUrl(url)?.hostname.replace(/^www\./, "");
 }
 
 function decodeEntities(s: string): string {

@@ -36026,6 +36026,22 @@ function words(s) {
   return new Set(plain.match(/[a-z]{4,}/g) ?? []);
 }
 
+// src/url.ts
+function safeDecode(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+function parseUrl(s) {
+  try {
+    return new URL(s);
+  } catch {
+    return void 0;
+  }
+}
+
 // src/site.ts
 var Site = class {
   constructor(options) {
@@ -36033,9 +36049,13 @@ var Site = class {
     this.root = path.resolve(options.dir);
     this.files = existsSync2(this.root) ? walk(this.root).sort() : [];
     const home = this.has("index.html") ? this.read("index.html") : "";
-    this.canonical = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i.exec(home)?.[0].match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
+    const href = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i.exec(home)?.[0].match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
+    const absolute = href !== void 0 && /^https?:$/.test(parseUrl(href)?.protocol ?? "");
+    this.canonical = absolute ? href : void 0;
+    this.invalidCanonical = href !== void 0 && !absolute ? href : void 0;
+    if (options.site !== void 0 && !parseUrl(options.site)) throw new Error(`site is not an absolute URL: ${options.site}`);
     const site = options.site ?? this.canonical;
-    this.origin = site ? new URL(site).origin : void 0;
+    this.origin = site ? parseUrl(site).origin : void 0;
     if (options.host && options.host !== "auto") {
       this.host = options.host;
       this.hostReason = "set in the workflow";
@@ -36055,8 +36075,10 @@ var Site = class {
   files;
   pages = /* @__PURE__ */ new Map();
   origin;
-  /** The canonical URL of the home page, as written (https://www.example.com/). */
+  /** The canonical URL of the home page, as written (https://www.example.com/), when it is an absolute URL. */
   canonical;
+  /** The canonical's href when it isn't an absolute URL (reported, and ignored as the site URL). */
+  invalidCanonical;
   host;
   /** How the host was chosen, for the report. */
   hostReason;
@@ -36097,16 +36119,11 @@ var Site = class {
     const raw = url.trim();
     if (!raw || raw.startsWith("#") || raw.startsWith("?")) return void 0;
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) {
-      let u;
-      try {
-        u = new URL(raw.startsWith("//") ? "https:" + raw : raw);
-      } catch {
-        return void 0;
-      }
-      if (!this.origin || u.origin !== this.origin) return void 0;
-      return this.toFile(decodeURIComponent(u.pathname));
+      const u = parseUrl(raw.startsWith("//") ? "https:" + raw : raw);
+      if (!u || !this.origin || u.origin !== this.origin) return void 0;
+      return this.toFile(safeDecode(u.pathname));
     }
-    const pathname = decodeURIComponent(raw.split(/[?#]/)[0]);
+    const pathname = safeDecode(raw.split(/[?#]/)[0]);
     if (pathname.startsWith("/")) return this.toFile(pathname);
     const base = from === null ? "/" : "/" + path.posix.dirname(from) + "/";
     return this.toFile(path.posix.join(base, pathname) + (pathname.endsWith("/") ? "/" : ""));
@@ -36161,7 +36178,7 @@ function checkReferences(site, report) {
     }
     used.add(file);
     const fragment = url.split("#")[1];
-    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape2(decodeURIComponent(fragment))}["']`).test(site.read(file))) {
+    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape2(safeDecode(fragment))}["']`).test(site.read(file))) {
       report.fail(`broken reference ${url}: no id="${fragment}" in ${file}`, from, line);
     }
   };
@@ -37466,8 +37483,9 @@ function checkHome(site, report) {
   const p = site.pages.get(F);
   if (/data:image/.test(p.source)) report.fail("base64 data:image in the page (move it to assets/images/)", F);
   const canon = site.canonical;
-  if (!canon) report.fail("no <link rel=canonical>", F);
-  else {
+  if (!canon) {
+    if (!site.invalidCanonical) report.fail("no <link rel=canonical>", F);
+  } else {
     const u = new URL(canon);
     const good = u.protocol === "https:" && u.hostname.startsWith("www.") && canon.endsWith("/");
     report.check(good, `canonical ${canon}` + (good ? "" : " (expected https://www.\u2026/)"), "WARN", F);
@@ -37493,9 +37511,13 @@ function checkHome(site, report) {
   const rels = new Set(p.links.flatMap((l) => (l.attrs.rel ?? "").split(/\s+/)));
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
   for (const l of p.links) {
-    if (l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "")) external.add(new URL(l.attrs.href).host);
+    const host = l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href)?.host : void 0;
+    if (host) external.add(host);
   }
-  for (const s of p.scripts) if (/^https?:/.test(s.attrs.src ?? "")) external.add(new URL(s.attrs.src).host);
+  for (const s of p.scripts) {
+    const host = /^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src)?.host : void 0;
+    if (host) external.add(host);
+  }
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
     const file = site.resolve(l.attrs.href ?? "", F);
@@ -37586,7 +37608,7 @@ function checkLinks(report, p, F) {
   }
   const bad = p.anchors.filter((a) => {
     const href = a.attrs.href ?? "";
-    return href.startsWith("#") && href.length > 1 && !p.ids.has(decodeURIComponent(href.slice(1)));
+    return href.startsWith("#") && href.length > 1 && !p.ids.has(safeDecode(href.slice(1)));
   });
   for (const a of bad) report.fail(`in-page anchor ${a.attrs.href} points to no id`, F, a.line);
   if (!bad.length) report.pass("in-page anchors point to existing ids");
@@ -37662,11 +37684,7 @@ function hasReview(o) {
   return Object.values(o).some(hasReview);
 }
 function hostOf(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return void 0;
-  }
+  return parseUrl(url)?.hostname.replace(/^www\./, "");
 }
 function decodeEntities(s) {
   return s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -37808,8 +37826,8 @@ function checkTextFiles(site, report) {
     if (!/\[[^\]]+\]\(https?:\/\/[^)]+\)/.test(t)) report.fail("llms.txt has no Markdown links ([name](url)); Lighthouse fails it", "llms.txt");
     const creator = site.options.creator;
     if (creator) {
-      const host = new URL(creator).hostname.replace(/^www\./, "");
-      if (!t.includes(host)) report.warn(`llms.txt doesn't credit the creator (${host})`, "llms.txt");
+      const host = parseUrl(creator)?.hostname.replace(/^www\./, "");
+      if (host && !t.includes(host)) report.warn(`llms.txt doesn't credit the creator (${host})`, "llms.txt");
     }
   }
   const A = "assets/js/analytics.js";
@@ -72934,6 +72952,7 @@ async function audit(options) {
     report.fail(`${options.dir}/index.html not found`);
     return report;
   }
+  if (site.invalidCanonical) report.fail(`canonical "${site.invalidCanonical}" is not an absolute https URL`, "index.html");
   if (!site.origin) report.warn("no site URL: pass `site` or add <link rel=canonical> to index.html");
   checkStructure(site, report);
   checkReferences(site, report);
