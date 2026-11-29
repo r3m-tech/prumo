@@ -27252,11 +27252,25 @@ var patternProperties = {
       },
       permittedContent: {
         title: "List of elements or categories allowed as content in this element",
-        $ref: "#/definitions/Permitted"
+        anyOf: [
+          {
+            $ref: "#/definitions/Permitted"
+          },
+          {
+            "function": true
+          }
+        ]
       },
       permittedDescendants: {
         title: "List of elements or categories allowed as descendants in this element",
-        $ref: "#/definitions/Permitted"
+        anyOf: [
+          {
+            $ref: "#/definitions/Permitted"
+          },
+          {
+            "function": true
+          }
+        ]
       },
       permittedOrder: {
         title: "Required order of child elements",
@@ -28031,6 +28045,12 @@ function expandProperties(node, entry) {
   if (typeof entry.focusable === "function") {
     setMetaProperty(entry, "focusable", entry.focusable(node._adapter));
   }
+  for (const key of ["permittedContent", "permittedDescendants"]) {
+    const property = entry[key];
+    if (typeof property === "function") {
+      setMetaProperty(entry, key, property(node._adapter));
+    }
+  }
 }
 function compileRegexString(value2) {
   const match = /^\/(.*)\/(i?)$/.exec(value2);
@@ -28277,6 +28297,9 @@ var DOMNode = class {
     return text;
   }
   append(node) {
+    if (node.isRootElement()) {
+      return;
+    }
     const oldParent = node._setParent(this);
     if (oldParent && this.isSameNode(oldParent)) {
       return;
@@ -28292,13 +28315,16 @@ var DOMNode = class {
    * @internal
    */
   insertBefore(node, reference) {
+    if (node.isRootElement()) {
+      return;
+    }
     const index = reference ? this.childNodes.findIndex((it) => it.isSameNode(reference)) : -1;
+    const oldParent = node._setParent(this);
     if (index >= 0) {
       this.childNodes.splice(index, 0, node);
     } else {
       this.childNodes.push(node);
     }
-    const oldParent = node._setParent(this);
     if (oldParent) {
       oldParent._removeChild(node);
     }
@@ -29030,6 +29056,9 @@ function createAdapter(node) {
     },
     hasAttribute(name) {
       return node.hasAttribute(name);
+    },
+    matches(selectors2) {
+      return node.matches(selectors2);
     }
   };
 }
@@ -29042,6 +29071,7 @@ var HtmlElement = class _HtmlElement extends DOMNode {
   metaElement;
   annotation;
   _parent;
+  _ownerDocument;
   _endTagLocation;
   _implicit;
   /** @internal */
@@ -29067,6 +29097,7 @@ var HtmlElement = class _HtmlElement extends DOMNode {
     this.voidElement = meta ? Boolean(meta.void) : false;
     this.depth = 0;
     this.annotation = null;
+    this._ownerDocument = null;
     this._endTagLocation = null;
     this._implicit = false;
     this._adapter = createAdapter(this);
@@ -29337,6 +29368,19 @@ var HtmlElement = class _HtmlElement extends DOMNode {
   get meta() {
     return this.metaElement;
   }
+  /**
+   * Returns true if this element is labelable according to its metadata.
+   *
+   * @public
+   * @since 11.22.0
+   */
+  get isLabelable() {
+    const labelable = this.metaElement?.labelable;
+    if (typeof labelable === "function") {
+      return labelable(this._adapter);
+    }
+    return Boolean(labelable);
+  }
   get parent() {
     return this._parent;
   }
@@ -29509,6 +29553,17 @@ var HtmlElement = class _HtmlElement extends DOMNode {
   get id() {
     return this.getAttributeValue("id");
   }
+  /**
+   * The document this element belongs to, or `null` if it has no owner.
+   *
+   * The document root itself returns `null`.
+   *
+   * @public
+   * @since 11.23.0
+   */
+  get ownerDocument() {
+    return this._ownerDocument;
+  }
   get style() {
     const attr = this.getAttribute("style");
     return parseCssDeclaration(attr?.value);
@@ -29642,9 +29697,28 @@ var HtmlElement = class _HtmlElement extends DOMNode {
    */
   _setParent(node) {
     const oldParent = this._parent;
+    if (node instanceof _HtmlElement) {
+      const ownerDocument = node.isRootElement() ? node : node.ownerDocument;
+      this.setOwnerDocument(ownerDocument);
+    }
     this._parent = node instanceof _HtmlElement ? node : null;
     oldParent?.cacheRemove(CHILD_ELEMENTS);
     return oldParent;
+  }
+  setOwnerDocument(ownerDocument) {
+    if (this._ownerDocument && this._ownerDocument !== ownerDocument) {
+      throw new Error("DOMException: cannot reassign ownerDocument");
+    }
+    if (!ownerDocument || this._ownerDocument === ownerDocument) {
+      return;
+    }
+    this.assignOwnerDocument(ownerDocument);
+  }
+  assignOwnerDocument(ownerDocument) {
+    this._ownerDocument ??= ownerDocument;
+    for (const child of this.childElements) {
+      child.assignOwnerDocument(ownerDocument);
+    }
   }
 };
 function isClosed(endToken, meta) {
@@ -31119,6 +31193,7 @@ var AreaAlt = class extends Rule {
   }
 };
 var AriaHiddenBody = class extends Rule {
+  static fixable = true;
   documentation() {
     return {
       description: "`aria-hidden` must not be used on the `<body>` element as it makes the page inaccessible to assistive technology such as screenreaders",
@@ -31135,12 +31210,44 @@ var AriaHiddenBody = class extends Rule {
       this.report({
         node: target,
         message: "aria-hidden must not be used on <body>",
-        location: attr.keyLocation
+        location: attr.keyLocation,
+        fix(fixer) {
+          fixer.removeText(attr.location);
+        }
       });
     });
   }
   isRelevant(event) {
     return event.target.is("body");
+  }
+};
+var AriaHiddenHtml = class extends Rule {
+  static fixable = true;
+  documentation() {
+    return {
+      description: "`aria-hidden` must not be used on the `<html>` element as it makes the page inaccessible to assistive technology such as screenreaders",
+      url: "https://html-validate.org/rules/aria-hidden-html.html"
+    };
+  }
+  setup() {
+    this.on("tag:ready", this.isRelevant, (event) => {
+      const { target } = event;
+      const attr = target.getAttribute("aria-hidden");
+      if (!attr?.valueMatches("true", true)) {
+        return;
+      }
+      this.report({
+        node: target,
+        message: "aria-hidden must not be used on <html>",
+        location: attr.keyLocation,
+        fix(fixer) {
+          fixer.removeText(attr.location);
+        }
+      });
+    });
+  }
+  isRelevant(event) {
+    return event.target.is("html");
   }
 };
 var defaults$C = {
@@ -31579,9 +31686,35 @@ var MATCH_TEXTAREA_DATA = /^[\s\S]*?(?=<\/textarea)/i;
 var MATCH_TEXTAREA_END = /^<(\/)(textarea)/i;
 var MATCH_TITLE_DATA = /^[\s\S]*?(?=<\/title)/i;
 var MATCH_TITLE_END = /^<(\/)(title)/i;
-var MATCH_DIRECTIVE = /^(<!--\s*\[?)(html-validate-)([\da-z-]+)(\s*)(.*?)(\]?\s*-->)/;
+var MATCH_DIRECTIVE_BEGIN = /^(<!--\s*\[?)(html-validate-)([\da-z-]+)(\s*)/;
 var MATCH_COMMENT = /^<!--([\s\S]*?)-->/;
 var MATCH_CONDITIONAL = /^<!\[([^\]]*)\]>/;
+function matchDirective(input) {
+  if (!input.startsWith("<!--")) {
+    return null;
+  }
+  const endIndex = input.indexOf("-->", 4);
+  if (endIndex === -1) {
+    return null;
+  }
+  const body = input.slice(0, endIndex);
+  const beginMatch = MATCH_DIRECTIVE_BEGIN.exec(body);
+  if (!beginMatch) {
+    return null;
+  }
+  const [matchedBegin, begin, prefix, action, delimiter] = beginMatch;
+  const remaining = body.slice(matchedBegin.length);
+  let rest = remaining.trimEnd();
+  if (rest.endsWith("]")) {
+    rest = rest.slice(0, -1);
+  }
+  if (/[\r\n\u{2028}\u{2029}]/u.test(rest)) {
+    return null;
+  }
+  const text = input.slice(0, endIndex + 3);
+  const end = `${remaining.slice(rest.length)}-->`;
+  return [text, begin, prefix, action, delimiter, rest, end];
+}
 var InvalidTokenError = class extends Error {
   location;
   /* eslint-disable-next-line unicorn/custom-error-definition -- technical debt */
@@ -31674,8 +31807,13 @@ var Lexer = class {
   *match(context, tests, error) {
     const n = tests.length;
     for (let i = 0; i < n; i++) {
-      const [regex, nextState, tokenType] = tests[i];
-      const match = regex ? context.string.match(regex) : [""];
+      const [test, nextState, tokenType] = tests[i];
+      let match;
+      if (typeof test === "function") {
+        match = test(context.string);
+      } else {
+        match = test ? context.string.match(test) : [""];
+      }
       if (match) {
         let token = null;
         if (tokenType !== false) {
@@ -31727,7 +31865,7 @@ var Lexer = class {
         [MATCH_XML_TAG, State2.INITIAL, false],
         [MATCH_DOCTYPE_OPEN, State2.DOCTYPE, TokenType.DOCTYPE_OPEN],
         [MATCH_WHITESPACE, State2.INITIAL, TokenType.WHITESPACE],
-        [MATCH_DIRECTIVE, State2.INITIAL, TokenType.DIRECTIVE],
+        [matchDirective, State2.INITIAL, TokenType.DIRECTIVE],
         [MATCH_CONDITIONAL, State2.INITIAL, TokenType.CONDITIONAL],
         [MATCH_COMMENT, State2.INITIAL, TokenType.COMMENT],
         [false, State2.TEXT, false]
@@ -31806,7 +31944,7 @@ var Lexer = class {
       [
         [MATCH_WHITESPACE, State2.TEXT, TokenType.WHITESPACE],
         [MATCH_CDATA_BEGIN, State2.CDATA, false],
-        [MATCH_DIRECTIVE, State2.TEXT, TokenType.DIRECTIVE],
+        [matchDirective, State2.TEXT, TokenType.DIRECTIVE],
         [MATCH_CONDITIONAL, State2.TEXT, TokenType.CONDITIONAL],
         [MATCH_COMMENT, State2.TEXT, TokenType.COMMENT],
         [MATCH_TEMPLATING, State2.TEXT, TokenType.TEMPLATING],
@@ -32893,6 +33031,17 @@ function isValidDirective(action) {
   const validActions = ["enable", "disable", "disable-block", "disable-next"];
   return validActions.includes(action);
 }
+function parseDirectiveData(directive) {
+  const separatorIndex = directive.search(/--|:/);
+  if (separatorIndex === -1) {
+    return [directive, "", ""];
+  }
+  const separatorLength = directive.startsWith("--", separatorIndex) ? 2 : 1;
+  const data = directive.slice(0, separatorIndex).trimEnd();
+  const comment = directive.slice(separatorIndex + separatorLength).trimStart();
+  const separator = directive.slice(data.length, directive.length - comment.length);
+  return [data, separator, comment];
+}
 var Parser2 = class {
   event;
   metaTable;
@@ -33401,10 +33550,6 @@ var Parser2 = class {
       });
       return;
     }
-    const match = /^(.*?)(?:(\s*(?:--|:)\s*)(.*))?$/.exec(directive);
-    if (!match) {
-      throw new Error(`Failed to parse directive "${text}"`);
-    }
     if (!isValidDirective(action)) {
       const begin = preamble.length;
       const end = preamble.length + prefix.length + action.length;
@@ -33414,7 +33559,7 @@ var Parser2 = class {
       });
       return;
     }
-    const [, data, separator2 = "", comment] = match;
+    const [data, separator2, comment] = parseDirectiveData(directive);
     const actionOffset = preamble.length + prefix.length;
     const optionsOffset = actionOffset + action.length + separator1.length;
     const commentOffset = optionsOffset + data.length + separator2.length;
@@ -34332,7 +34477,8 @@ var ElementPermittedContent = class extends Rule {
       return false;
     }
     const rules = parent2.meta.permittedContent ?? null;
-    return this.validatePermittedContentImpl(cur, parent2, rules);
+    const resolved = typeof rules === "function" ? rules(parent2._adapter) : rules;
+    return this.validatePermittedContentImpl(cur, parent2, resolved);
   }
   validatePermittedContentImpl(cur, parent2, rules) {
     if (!Validator.validatePermitted(cur, rules)) {
@@ -34370,7 +34516,8 @@ var ElementPermittedContent = class extends Rule {
       if (!rules) {
         continue;
       }
-      if (Validator.validatePermitted(node, rules)) {
+      const resolved = typeof rules === "function" ? rules(cur._adapter) : rules;
+      if (Validator.validatePermitted(node, resolved)) {
         continue;
       }
       const child = `<${node.tagName}>`;
@@ -34410,9 +34557,10 @@ var ElementPermittedOccurrences = class extends Rule {
         if (!rules) {
           return;
         }
+        const resolved = typeof rules === "function" ? rules(node._adapter) : rules;
         Validator.validateOccurrences(
           node.childElements,
-          rules,
+          resolved,
           (child, category) => {
             this.report({
               node: child,
@@ -35600,9 +35748,13 @@ function hasAccessibleNameImpl(current, context) {
   }
   return false;
 }
-function hasAccessibleName(document, current) {
+function hasAccessibleName(current) {
   if (current.cacheExists(HAS_ACCESSIBLE_TEXT_CACHE)) {
     return Boolean(current.cacheGet(HAS_ACCESSIBLE_TEXT_CACHE));
+  }
+  const document = current.ownerDocument;
+  if (!document) {
+    return false;
   }
   const result = hasAccessibleNameImpl(current, {
     document,
@@ -35649,16 +35801,16 @@ var InputMissingLabel = class extends Rule {
     if (isIgnored(elem)) {
       return;
     }
-    if (hasAccessibleName(root, elem)) {
+    if (hasAccessibleName(elem)) {
       return;
     }
     let label;
     if ((label = findLabelById(root, elem.id)).length > 0) {
-      this.validateLabel(root, elem, label);
+      this.validateLabel(elem, label);
       return;
     }
     if ((label = findLabelByParent(elem)).length > 0) {
-      this.validateLabel(root, elem, label);
+      this.validateLabel(elem, label);
       return;
     }
     if (elem.hasAttribute("aria-label")) {
@@ -35681,7 +35833,7 @@ var InputMissingLabel = class extends Rule {
   /**
    * Reports error if none of the labels are accessible.
    */
-  validateLabel(root, elem, labels) {
+  validateLabel(elem, labels) {
     const visible = labels.filter(inAccessibilityTree);
     if (visible.length === 0) {
       this.report({
@@ -35691,7 +35843,7 @@ var InputMissingLabel = class extends Rule {
       });
       return;
     }
-    if (labels.every((label) => !hasAccessibleName(root, label))) {
+    if (labels.every((label) => !hasAccessibleName(label))) {
       this.report({
         node: labels[0],
         message: `<${elem.tagName}> element has <label> but <label> has no text`,
@@ -39544,6 +39696,7 @@ var bundledRules = {
   "allowed-links": AllowedLinks,
   "area-alt": AreaAlt,
   "aria-hidden-body": AriaHiddenBody,
+  "aria-hidden-html": AriaHiddenHtml,
   "aria-label-misuse": AriaLabelMisuse,
   "attr-case": AttrCase,
   "attr-delimiter": AttrDelimiter,
@@ -39815,6 +39968,7 @@ var config$5 = {
   rules: {
     "area-alt": ["error", { accessible: true }],
     "aria-hidden-body": "error",
+    "aria-hidden-html": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: false }],
     "deprecated-rule": "warn",
     "empty-heading": "error",
@@ -39881,6 +40035,7 @@ var config$1 = {
   rules: {
     "area-alt": ["error", { accessible: true }],
     "aria-hidden-body": "error",
+    "aria-hidden-html": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: false }],
     "attr-case": "error",
     "attr-delimiter": "error",
