@@ -17995,6 +17995,9 @@ function checkJsonLd(site, report2, p, F, canon) {
   for (const block of p.jsonld) {
     try {
       const data = JSON.parse(block.text);
+      if (limitDepth(data, MAX_JSONLD_DEPTH)) {
+        report2.warn(`JSON-LD nested deeper than ${MAX_JSONLD_DEPTH} levels: the deeper values are ignored`, F, block.line);
+      }
       const graph = isNode(data) && Array.isArray(data["@graph"]) ? data["@graph"] : Array.isArray(data) ? data : [data];
       nodes.push(...graph.filter(isNode));
     } catch (e) {
@@ -18046,6 +18049,24 @@ function checkJsonLd(site, report2, p, F, canon) {
     }).map((q) => String(q.name));
     report2.check(!wrong.length, "FAQPage answers match the visible text" + (wrong.length ? ` \u2014 differ: ${wrong.slice(0, 3).join(" | ")}` : ""), "FAIL", F);
   }
+}
+var MAX_JSONLD_DEPTH = 64;
+function limitDepth(root, max) {
+  let cut = false;
+  const stack = [];
+  if (typeof root === "object" && root !== null) stack.push([root, 1]);
+  while (stack.length) {
+    const [container, depth] = stack.pop();
+    for (const key of Object.keys(container)) {
+      const value2 = container[key];
+      if (typeof value2 !== "object" || value2 === null) continue;
+      if (depth >= max) {
+        container[key] = null;
+        cut = true;
+      } else stack.push([value2, depth + 1]);
+    }
+  }
+  return cut;
 }
 function isNode(x) {
   return typeof x === "object" && x !== null && !Array.isArray(x);

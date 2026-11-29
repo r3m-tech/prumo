@@ -177,6 +177,10 @@ function checkJsonLd(site: Site, report: Report, p: Page, F: string, canon: stri
   for (const block of p.jsonld) {
     try {
       const data: unknown = JSON.parse(block.text);
+      // Deeply nested values would overflow the stack of the recursive checks below (and of String()).
+      if (limitDepth(data, MAX_JSONLD_DEPTH)) {
+        report.warn(`JSON-LD nested deeper than ${MAX_JSONLD_DEPTH} levels: the deeper values are ignored`, F, block.line);
+      }
       const graph = isNode(data) && Array.isArray(data["@graph"]) ? data["@graph"] : Array.isArray(data) ? data : [data];
       nodes.push(...graph.filter(isNode));
     } catch (e) {
@@ -237,6 +241,32 @@ function checkJsonLd(site: Site, report: Report, p: Page, F: string, canon: stri
       .map((q) => String(q.name));
     report.check(!wrong.length, "FAQPage answers match the visible text" + (wrong.length ? ` — differ: ${wrong.slice(0, 3).join(" | ")}` : ""), "FAIL", F);
   }
+}
+
+/** Real JSON-LD is a few levels deep; this is far above it and far below a stack overflow. */
+const MAX_JSONLD_DEPTH = 64;
+
+/**
+ * Replaces, in place, every object or array nested deeper than `max` levels with null, without
+ * recursion (the input comes from the audited site and can be nested thousands of levels).
+ * Returns whether anything was cut.
+ */
+function limitDepth(root: unknown, max: number): boolean {
+  let cut = false;
+  const stack: [Record<string, unknown> | unknown[], number][] = [];
+  if (typeof root === "object" && root !== null) stack.push([root as Record<string, unknown>, 1]);
+  while (stack.length) {
+    const [container, depth] = stack.pop()!;
+    for (const key of Object.keys(container)) {
+      const value = (container as Record<string, unknown>)[key];
+      if (typeof value !== "object" || value === null) continue;
+      if (depth >= max) {
+        (container as Record<string, unknown>)[key] = null;
+        cut = true;
+      } else stack.push([value as Record<string, unknown>, depth + 1]);
+    }
+  }
+  return cut;
 }
 
 function isNode(x: unknown): x is Node {

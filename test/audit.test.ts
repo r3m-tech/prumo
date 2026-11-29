@@ -802,6 +802,19 @@ describe("malformed URLs (found by fuzzing)", () => {
     expect(fails(await run(dir, { htmlValidate: false }))).toEqual([]);
   });
 
+  it("doesn't crash on JSON-LD nested thousands of levels deep", async () => {
+    const deep = "[".repeat(20_000) + "]".repeat(20_000);
+    for (const [where, node] of [
+      ["a property", `{ "@type": "Thing", "@id": "https://www.example.com/#x", "extra": ${deep} },`],
+      ["@type", `{ "@type": ${deep}, "@id": "https://www.example.com/#x" },`],
+      ["@id", `{ "@type": "Thing", "@id": ${deep} },`],
+    ]) {
+      const dir = site((e) => e.replace("index.html", '"@graph": [', `"@graph": [${node}`));
+      const w = await messages(dir, "WARN");
+      expect(w, where).toContainEqual(expect.stringMatching(/JSON-LD nested deeper than 64 levels/));
+    }
+  });
+
   it("rejects a site option that isn't a URL with a clear message", async () => {
     await expect(run(site(), { site: "www.example.com" })).rejects.toThrow("site is not an absolute URL: www.example.com");
   });

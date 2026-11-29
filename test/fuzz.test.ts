@@ -47,6 +47,15 @@ const jsonld = fc
   })
   .map(({ website, faq, org }) => `<script type="application/ld+json">${JSON.stringify({ "@graph": [website, faq, org] })}</script>`);
 
+/** JSON-LD with one value nested thousands of levels deep, in a property, @type or @id. */
+const deepJsonld = fc
+  .record({ depth: fc.integer({ min: 100, max: 20_000 }), open: fc.constantFrom("[", '{"a":'), where: fc.constantFrom("extra", "@type", "@id") })
+  .map(({ depth, open, where }) => {
+    const close = open === "[" ? "]" : "}";
+    const value = open.repeat(depth) + (open === "[" ? "" : "1") + close.repeat(depth);
+    return `<script type="application/ld+json">{"@graph":[{"@type":"Thing","@id":"https://www.example.com/#x","${where}":${value}}]}</script>`;
+  });
+
 /** HTML-like text: tags, attributes, entities, comments and scripts in random order. */
 const htmlish = fc
   .array(
@@ -58,6 +67,7 @@ const htmlish = fc
         .map(([tag, attr]) => `<${tag} href="${attr}" src='${attr}' srcset="${attr} 2x" aria-label="${attr}" id=${attr}>`),
       fc.json().map((j) => `<script type="application/ld+json">${j}</script>`),
       jsonld,
+      deepJsonld,
     ),
     { maxLength: 40 },
   )
