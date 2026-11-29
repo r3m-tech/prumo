@@ -256,12 +256,17 @@ function hostOf(url: string): string | undefined {
 
 function decodeEntities(s: string): string {
   return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (match, n) => fromCodePoint(Number(n), match))
+    .replace(/&#x([0-9a-f]+);/gi, (match, n) => fromCodePoint(parseInt(n, 16), match))
     .replace(/&nbsp;/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
+}
+
+/** The character for a numeric entity, or the entity as written when it is past U+10FFFF (as browsers keep it). */
+function fromCodePoint(code: number, entity: string): string {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
 }

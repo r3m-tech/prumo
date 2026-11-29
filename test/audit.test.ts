@@ -797,6 +797,11 @@ describe("malformed URLs (found by fuzzing)", () => {
     ]));
   });
 
+  it("doesn't crash on a numeric entity past U+10FFFF on a page with a FAQ", async () => {
+    const dir = site((e) => e.replace("index.html", "<strong>two to four weeks</strong>.", "<strong>two to four weeks</strong>. &#99999999; &#x110000;"));
+    expect(fails(await run(dir, { htmlValidate: false }))).toEqual([]);
+  });
+
   it("rejects a site option that isn't a URL with a clear message", async () => {
     await expect(run(site(), { site: "www.example.com" })).rejects.toThrow("site is not an absolute URL: www.example.com");
   });

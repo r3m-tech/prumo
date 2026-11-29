@@ -18060,7 +18060,10 @@ function hostOf(url) {
   return parseUrl(url)?.hostname.replace(/^www\./, "");
 }
 function decodeEntities(s) {
-  return s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return s.replace(/&#(\d+);/g, (match, n) => fromCodePoint2(Number(n), match)).replace(/&#x([0-9a-f]+);/gi, (match, n) => fromCodePoint2(parseInt(n, 16), match)).replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+function fromCodePoint2(code, entity) {
+  return code <= 1114111 ? String.fromCodePoint(code) : entity;
 }
 
 // src/checks/config.ts

@@ -24,15 +24,40 @@ function copyFixture(): string {
   return dir;
 }
 
+/** Text with the kinds of HTML entities the FAQ check decodes, valid or not. */
+const entityText = fc
+  .array(fc.oneof(fc.string(), fc.constantFrom("&#39;", "&#x20;", "&#99999999;", "&#x110000;", "&#xD800;", "&nbsp;", "&amp;", "&lt;b&gt;", "&#0;")), { maxLength: 8 })
+  .map((parts) => parts.join(""));
+
+/**
+ * JSON-LD with the node types the checks act on (WebSite, FAQPage, the main entity with offers),
+ * filled with arbitrary values: fc.json() alone would almost never produce "@type": "FAQPage".
+ */
+const jsonld = fc
+  .record({
+    website: fc.record({ "@type": fc.constant("WebSite"), "@id": fc.oneof(fc.webUrl(), fc.string()), creator: fc.anything() }, { requiredKeys: ["@type"] }),
+    faq: fc.record({
+      "@type": fc.constant("FAQPage"),
+      mainEntity: fc.oneof(
+        fc.array(fc.record({ "@type": fc.constant("Question"), name: entityText, acceptedAnswer: fc.oneof(fc.record({ text: entityText }), fc.anything()) })),
+        fc.anything(),
+      ),
+    }),
+    org: fc.record({ "@type": fc.constant("Organization"), "@id": fc.constant("https://www.example.com/#org"), sameAs: fc.anything(), hasOfferCatalog: fc.anything(), makesOffer: fc.anything() }, { requiredKeys: ["@type", "@id"] }),
+  })
+  .map(({ website, faq, org }) => `<script type="application/ld+json">${JSON.stringify({ "@graph": [website, faq, org] })}</script>`);
+
 /** HTML-like text: tags, attributes, entities, comments and scripts in random order. */
 const htmlish = fc
   .array(
     fc.oneof(
       fc.string(),
       fc.constantFrom("<", ">", "</", "/>", "<!--", "-->", "&amp;", "&#x1F600;", "&#99999999;", "\n", '"', "'", "="),
+      entityText,
       fc.tuple(fc.constantFrom("a", "img", "h1", "h3", "h7", "script", "style", "link", "meta", "title", "svg", "use"), fc.string())
         .map(([tag, attr]) => `<${tag} href="${attr}" src='${attr}' srcset="${attr} 2x" aria-label="${attr}" id=${attr}>`),
       fc.json().map((j) => `<script type="application/ld+json">${j}</script>`),
+      jsonld,
     ),
     { maxLength: 40 },
   )
@@ -108,7 +133,7 @@ describe("fuzzing: whole audit", () => {
         const report = await audit({ dir, htmlValidate: false });
         expect(report.results.length).toBeGreaterThan(0);
       }),
-      { numRuns: 150 },
+      { numRuns: 300 },
     );
   });
 });
