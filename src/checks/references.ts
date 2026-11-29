@@ -11,6 +11,8 @@ const NOT_REFERENCED = [
   "sitemap.xml", // linked from robots.txt, checked below anyway
   "llms.txt",
   "favicon.ico", // browsers request /favicon.ico directly
+  "CNAME", // GitHub Pages settings, checked by the host rules
+  ".nojekyll",
   ".well-known/**",
 ];
 
@@ -25,13 +27,27 @@ export function checkReferences(site: Site, report: Report): void {
   const ref = (from: string, line: number | undefined, url: string, base: string | null = from) => {
     const file = site.resolve(url, base);
     if (file === undefined) return;
-    if (site.has(file)) used.add(file);
-    else report.fail(`broken reference ${url}`, from, line);
+    if (!site.has(file)) {
+      report.fail(`broken reference ${url}`, from, line);
+      return;
+    }
+    used.add(file);
+    // An #id into an SVG (an icon sprite) must exist in that SVG.
+    const fragment = url.split("#")[1];
+    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape(decodeURIComponent(fragment))}["']`).test(site.read(file))) {
+      report.fail(`broken reference ${url}: no id="${fragment}" in ${file}`, from, line);
+    }
   };
 
   for (const [file, page] of site.pages) {
     for (const r of page.refs) ref(file, r.line, r.url);
-    for (const i of page.inline) report.fail(`inline code (${i.what}); the CSP blocks it`, file, i.line);
+    const csp = site.csp(file) !== undefined;
+    for (const i of page.inline) {
+      if (i.code !== undefined && site.allowsScript(file, i.code)) continue; // allowed by its hash
+      if (csp) report.fail(`inline code (${i.what}) blocked by the CSP: move it to a file, or allow a script by its sha256`, file, i.line);
+      // No CSP applies (GitHub Pages without a <meta> CSP): it runs, but would break under one.
+      else report.warn(`inline code (${i.what}): runs only because no CSP applies here; move it to a file`, file, i.line);
+    }
   }
 
   for (const css of site.files.filter((f) => f.endsWith(".css"))) {

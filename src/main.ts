@@ -1,17 +1,21 @@
 import path from "node:path";
 import * as core from "@actions/core";
-import { audit } from "./audit.js";
+import { audit, type Options } from "./audit.js";
 
 /** GitHub Action entry point. */
 async function run(): Promise<void> {
   const dir = core.getInput("path") || "docs";
   const site = core.getInput("site") || undefined;
   const creator = core.getInput("creator") || undefined;
+  const host = core.getInput("host") || "auto";
+  if (!["auto", "cloudflare-pages", "github-pages"].includes(host)) {
+    throw new Error(`host must be auto, cloudflare-pages or github-pages (got "${host}")`);
+  }
   const htmlValidate = core.getBooleanInput("html-validate");
   const failOnWarning = core.getBooleanInput("fail-on-warning");
   const ignoreUnused = core.getMultilineInput("ignore-unused");
 
-  const report = await audit({ dir, site, creator, htmlValidate, ignoreUnused });
+  const report = await audit({ dir, site, creator, htmlValidate, ignoreUnused, host: host as Options["host"] });
   core.info(report.format());
 
   for (const r of report.results) {

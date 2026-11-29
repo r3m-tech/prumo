@@ -31,6 +31,7 @@ Problems show up as annotations on the pull request's files and in the job summa
 | Input | Default | What it does |
 |---|---|---|
 | `path` | `docs` | Folder published as the site. |
+| `host` | `auto` | `cloudflare-pages` or `github-pages` (see below). `auto` picks GitHub Pages when the folder has a `CNAME` or `.nojekyll`. |
 | `site` | canonical of `index.html` | Production URL. Absolute URLs on this host are checked as local files. |
 | `creator` | — | `@id` the `WebSite` node's `creator` must reference, for sites made for a client. Also rejects `sameAs` pointing at the creator. |
 | `ignore-unused` | — | Globs, one per line, of files kept on purpose without references (e.g. `assets/images/logo*.svg`). |
@@ -48,6 +49,17 @@ Outputs: `failures` and `warnings` (counts).
 - **Security headers** (`_headers`, Cloudflare Pages): CSP without `unsafe-*` and with every external origin the page loads, HSTS without `preload`, the other standard headers and `noindex` on `*.pages.dev`.
 - **Files**: the standard's required files, manifest fields and icon/screenshot sizes, `robots.txt` sitemap line, `llms.txt` format, 404 page with `noindex`, GA4 only with a consent banner and a privacy page.
 - **HTML**: html-validate on every page.
+
+Inline code fails when a CSP applies (`_headers` on Cloudflare Pages, or a `<meta http-equiv>`), unless the CSP allows that script by its `sha256` hash; with no CSP it is a warning. An `#id` used from an SVG sprite must exist in that SVG.
+
+### By host
+
+| | Cloudflare Pages | GitHub Pages |
+|---|---|---|
+| `_headers` | required and checked | warning (only Cloudflare Pages reads it); a `<meta http-equiv="Content-Security-Policy">` is the only CSP there |
+| `CNAME` | warning (only GitHub Pages reads it) | required, and must match the canonical host |
+| `.nojekyll` | warning | required (without it Jekyll drops `.well-known/` and files starting with `_`) |
+| `.well-known/security.txt` | warning: configure it in Cloudflare's Security Settings instead | expected in the repo; expiry checked |
 
 ## Run locally
 

@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -229,3 +230,98 @@ describe("html-validate", () => {
     expect(fails(await run(dir)).map((r) => r.message)).toEqual([expect.stringMatching(/missing recommended "type" attribute/)]);
   });
 });
+
+describe("inline scripts allowed by hash", () => {
+  const code = 'document.documentElement.dataset.js="1"';
+  const hash = createHash("sha256").update(code).digest("base64");
+
+  it("accepts an inline script whose sha256 is in the CSP", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", `<script>${code}</script></head>`)
+      .replace("_headers", "script-src 'self'", `script-src 'self' 'sha256-${hash}'`));
+    expect(fails(await run(dir))).toEqual([]);
+  });
+
+  it("rejects it when the hash doesn't match", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", `<script>${code};</script></head>`)
+      .replace("_headers", "script-src 'self'", `script-src 'self' 'sha256-${hash}'`));
+    await expectOneFail(dir, /inline code \(<script> with code\)/, "index.html");
+  });
+});
+
+describe("SVG fragments", () => {
+  it("checks that an #id used from an SVG sprite exists", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="mail" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></symbol></svg>\n';
+    const use = (id: string) => `<p><svg aria-hidden="true" width="24" height="24"><use href="assets/images/icons.svg#${id}"></use></svg></p></main>`;
+    const good = site((e) => e.write("assets/images/icons.svg", svg).replace("index.html", "</main>", use("mail")));
+    expect(fails(await run(good))).toEqual([]);
+    const bad = site((e) => e.write("assets/images/icons.svg", svg).replace("index.html", "</main>", use("phone")));
+    await expectOneFail(bad, /no id="phone" in assets\/images\/icons\.svg/, "index.html");
+  });
+});
+
+describe("host: github-pages", () => {
+  /** The good site, served by GitHub Pages: CNAME, .nojekyll and security.txt, no _headers. */
+  const ghSite = (edit: (e: Edit) => void = () => {}) => site((e) => {
+    e.copy("_headers", "../docs-headers").write("CNAME", "www.example.com\n").write(".nojekyll", "").remove("_headers");
+    writeSecurityTxt(e.dir);
+    edit(e);
+  });
+
+  it("is detected from CNAME and passes without _headers", async () => {
+    const results = await run(ghSite());
+    expect(results).toContainEqual(expect.objectContaining({ level: "INFO", message: "host: github-pages (detected from CNAME)" }));
+    expect(fails(results)).toEqual([]);
+    expect(warns(results)).toEqual([]);
+  });
+
+  it("warns that _headers is not read, and doesn't check it", async () => {
+    const results = await run(ghSite((e) => e.copy("../docs-headers", "_headers")));
+    expect(fails(results)).toEqual([]);
+    expect(warns(results).map((r) => r.message)).toEqual([expect.stringMatching(/_headers is read only by Cloudflare Pages/)]);
+  });
+
+  it("warns on inline code when no CSP applies, and fails under a <meta> CSP", async () => {
+    const script = (e: Edit) => e.replace("index.html", "</head>", "<script>document.title = 'x';</script></head>");
+    const noCsp = await run(ghSite(script));
+    expect(fails(noCsp)).toEqual([]);
+    expect(warns(noCsp).map((r) => r.message)).toEqual([expect.stringMatching(/runs only because no CSP applies/)]);
+    const meta = ghSite((e) => script(e).replace("index.html", "<meta charset=\"UTF-8\">", "<meta charset=\"UTF-8\">\n  <meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'self'\">"));
+    await expectOneFail(meta, /blocked by the CSP/, "index.html");
+  });
+
+  it("requires CNAME to match the canonical host", async () => {
+    await expectOneFail(ghSite((e) => e.write("CNAME", "example.com\n")), /CNAME example\.com differs from the canonical host www\.example\.com/, "CNAME");
+  });
+
+  it("requires .nojekyll when files start with . or _", async () => {
+    const f = fails(await run(ghSite((e) => e.remove(".nojekyll").write("CNAME", "www.example.com\n")), { host: "github-pages" }));
+    expect(f.map((r) => r.message)).toEqual([
+      expect.stringMatching(/required files — missing: \.nojekyll/),
+      expect.stringMatching(/without \.nojekyll, GitHub Pages doesn't publish \.well-known\/security\.txt/),
+    ]);
+  });
+
+  it("warns when security.txt is missing", async () => {
+    const w = warns(await run(ghSite((e) => e.remove(".well-known"))));
+    expect(w.map((r) => r.message)).toEqual([expect.stringMatching(/no \.well-known\/security\.txt/)]);
+  });
+
+  it("on Cloudflare Pages, warns about CNAME and requires _headers", async () => {
+    const results = await run(ghSite(), { host: "cloudflare-pages" });
+    expect(fails(results).map((r) => r.message)).toEqual([expect.stringMatching(/required files — missing: _headers/)]);
+    expect(warns(results).map((r) => r.message)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/CNAME is read only by GitHub Pages/),
+      expect.stringMatching(/security\.txt in the repo/),
+    ]));
+  });
+});
+
+function writeSecurityTxt(dir: string): void {
+  const expires = new Date(Date.now() + 300 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
+  const wk = path.join(dir, ".well-known");
+  mkdirSync(wk, { recursive: true });
+  writeFileSync(path.join(wk, "security.txt"), `Contact: mailto:security@example.com\nExpires: ${expires}\n`);
+}
+

@@ -12,6 +12,9 @@ inputs:
   site:
     description: Production URL (https://www.example.com/). Read from index.html's canonical when empty.
     default: ""
+  host:
+    description: "Where the site is served: cloudflare-pages or github-pages. auto reads it from the files (a CNAME or .nojekyll means GitHub Pages)."
+    default: auto
   creator:
     description: "@id that the WebSite node's creator must reference, for sites made for a client (e.g. https://www.agency.example/#org)."
     default: ""
