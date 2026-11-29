@@ -1,0 +1,36 @@
+name: Prumo — static site check
+description: Check a static site folder against the static-site standard (references, sitemap, SEO, JSON-LD, security headers, manifest, HTML).
+author: R3M Tech
+branding:
+  icon: check-square
+  color: green
+
+inputs:
+  path:
+    description: Folder published as the site.
+    default: docs
+  site:
+    description: Production URL (https://www.example.com/). Read from index.html's canonical when empty.
+    default: ""
+  creator:
+    description: "@id that the WebSite node's creator must reference, for sites made for a client (e.g. https://www.agency.example/#org)."
+    default: ""
+  ignore-unused:
+    description: Globs (one per line, relative to path) of files kept on purpose without references, e.g. vector sources.
+    default: ""
+  html-validate:
+    description: Run html-validate on every page. A .htmlvalidate.json in the repo overrides the default html-validate:standard preset.
+    default: "true"
+  fail-on-warning:
+    description: Fail the step on warnings too.
+    default: "false"
+
+outputs:
+  failures:
+    description: Number of failed checks.
+  warnings:
+    description: Number of warnings.
+
+runs:
+  using: node24
+  main: dist/main.js

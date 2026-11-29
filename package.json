@@ -1,0 +1,32 @@
+{
+  "name": "prumo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub Action that checks a static site's docs/ folder against the static-site standard.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.8.0"
+  },
+  "bin": {
+    "prumo": "dist/cli.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "esbuild src/main.ts src/cli.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --legal-comments=external --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "all": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1",
+    "html-validate": "11.21.1",
+    "htmlparser2": "12.0.0",
+    "image-size": "2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

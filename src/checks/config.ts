@@ -1,0 +1,145 @@
+import path from "node:path";
+import type { Report } from "../report.js";
+import type { Site } from "../site.js";
+import { imageDims } from "../images.js";
+
+const REQUIRED = [
+  "index.html", "404.html", "_headers", "robots.txt", "sitemap.xml", "llms.txt", "favicon.ico",
+  "assets/images/og-image.jpg", "assets/js/analytics.js",
+  "assets/images/icons/manifest.webmanifest", "assets/images/icons/apple-touch-icon.png",
+  "assets/images/icons/icon-192.png", "assets/images/icons/icon-512.png",
+  "assets/images/icons/icon-maskable-512.png", "assets/images/icons/favicon-96x96.png",
+  "assets/images/screenshots/wide.jpg", "assets/images/screenshots/mobile.jpg",
+];
+
+/** Required files and leftovers from GitHub Pages. */
+export function checkStructure(site: Site, report: Report): void {
+  report.check(path.basename(site.root) === "docs", `site published from docs/ (checked folder: ${path.basename(site.root)}/)`);
+  const missing = REQUIRED.filter((f) => !site.has(f));
+  report.check(!missing.length, "required files" + (missing.length ? ` — missing: ${missing.join(", ")}` : ""));
+  if (!site.has("assets/images/icons/favicon.svg") && !site.has("assets/images/icons/favicon.png")) {
+    report.warn("no assets/images/icons/favicon.svg (or favicon.png) source icon");
+  }
+  for (const f of ["CNAME", ".nojekyll"]) {
+    if (site.has(f)) report.warn(`${f} present (GitHub Pages only; remove it on Cloudflare Pages)`, f);
+  }
+}
+
+/** 404 page: noindex and root-absolute paths (it is served at any depth). */
+export function check404(site: Site, report: Report): void {
+  const F = "404.html";
+  const p = site.pages.get(F);
+  if (!p) return;
+  report.check((p.meta.robots ?? "").includes("noindex"), "404.html has robots noindex", "FAIL", F);
+  for (const l of p.links) {
+    const href = l.attrs.href ?? "";
+    if (href && !href.startsWith("/") && !/^https?:/.test(href)) {
+      report.warn(`relative path ${href} in 404.html (use a root-absolute path)`, F, l.line);
+    }
+  }
+}
+
+/** Security headers in _headers. `external` = origins the home page loads. */
+export function checkHeaders(site: Site, report: Report, external: Set<string>): void {
+  const F = "_headers";
+  if (!site.has(F)) return;
+  const text = site.read(F);
+  const csp = /Content-Security-Policy:\s*(.+)/.exec(text)?.[1];
+  if (!csp) report.fail("_headers has no Content-Security-Policy", F);
+  else {
+    report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
+    for (const host of external) {
+      if (!csp.includes(host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
+    }
+    for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
+      if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
+    }
+  }
+  for (const h of ["Strict-Transport-Security", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]) {
+    if (!text.includes(h)) report.fail(`_headers lacks ${h}`, F);
+  }
+  if (/^\s*Strict-Transport-Security:.*preload/m.test(text)) report.fail("HSTS has preload (the standard uses no preload)", F);
+  if (text.includes("interest-cohort")) report.warn("Permissions-Policy has the obsolete interest-cohort", F);
+  if (!text.includes(":project.pages.dev")) report.fail("_headers lacks the *.pages.dev noindex rules", F);
+}
+
+/** Web manifest fields, icons and screenshots (files exist with the declared sizes). */
+export function checkManifest(site: Site, report: Report): void {
+  const F = "assets/images/icons/manifest.webmanifest";
+  if (!site.has(F)) return;
+  let m: Record<string, unknown>;
+  try {
+    m = JSON.parse(site.read(F));
+  } catch (e) {
+    report.fail(`manifest doesn't parse: ${(e as Error).message}`, F);
+    return;
+  }
+  for (const k of ["name", "short_name", "lang", "start_url", "theme_color", "background_color", "icons"]) {
+    if (!m[k]) report.fail(`manifest lacks ${k}`, F);
+  }
+  const list = (k: string) => (Array.isArray(m[k]) ? (m[k] as Record<string, unknown>[]) : []);
+  const shots = list("screenshots");
+  const wide = shots.filter((s) => s.form_factor === "wide");
+  report.check(shots.length >= 2 && wide.length > 0, `manifest screenshots (${shots.length}, wide: ${wide.length}; need a wide and a mobile one)`, "FAIL", F);
+  for (const item of [...list("icons"), ...shots]) {
+    const src = String(item.src ?? "");
+    const file = site.resolve(src, F);
+    if (!file || !site.has(file) || typeof item.sizes !== "string") continue; // missing files: references check
+    const dims = imageDims(site.abs(file));
+    const want = item.sizes.split("x").map(Number);
+    if (dims && (dims[0] !== want[0] || dims[1] !== want[1])) {
+      report.fail(`${src} is ${dims.join("x")}, the manifest says ${item.sizes}`, F);
+    }
+  }
+}
+
+/** robots.txt, sitemap.xml, llms.txt, analytics.js and a repo copy of security.txt. */
+export function checkTextFiles(site: Site, report: Report): void {
+  const canon = site.canonical;
+  if (site.has("robots.txt")) {
+    const t = site.read("robots.txt");
+    if (canon && !t.includes(`Sitemap: ${canon}sitemap.xml`)) report.fail("robots.txt lacks 'Sitemap: <canonical>sitemap.xml'", "robots.txt");
+    if (/^Disallow:\s*\/\s*$/m.test(t)) report.fail("robots.txt disallows everything", "robots.txt");
+  }
+  if (site.has("sitemap.xml")) {
+    const t = site.read("sitemap.xml");
+    const locs = [...t.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]);
+    if (canon && !locs.includes(canon)) report.fail("sitemap.xml lacks the canonical URL", "sitemap.xml");
+    const lastmod = /<lastmod>([^<]+)<\/lastmod>/.exec(t)?.[1];
+    report.check(!!lastmod, `sitemap lastmod ${lastmod ?? "missing"}`, "WARN", "sitemap.xml");
+  }
+  if (site.has("llms.txt")) {
+    const t = site.read("llms.txt");
+    if (!t.startsWith("# ")) report.fail("llms.txt must start with '# Name'", "llms.txt");
+    if (!/\[[^\]]+\]\(https?:\/\/[^)]+\)/.test(t)) report.fail("llms.txt has no Markdown links ([name](url)); Lighthouse fails it", "llms.txt");
+    const creator = site.options.creator;
+    if (creator) {
+      const host = new URL(creator).hostname.replace(/^www\./, "");
+      if (!t.includes(host)) report.warn(`llms.txt doesn't credit the creator (${host})`, "llms.txt");
+    }
+  }
+  const A = "assets/js/analytics.js";
+  if (site.has(A)) {
+    const a = site.read(A);
+    if (a.includes("{{") || /["']CF_[A-Z_]*TOKEN|TOKEN}}/.test(a)) report.fail("analytics.js still has a placeholder token", A);
+    if (a.includes("googletagmanager.com")) {
+      // GA4 sets cookies: LGPD needs consent before loading it.
+      const home = site.pages.get("index.html");
+      if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
+      if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
+      if (site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
+        report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+      }
+    }
+    if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);
+  }
+  const S = ".well-known/security.txt";
+  if (site.has(S)) {
+    report.warn("security.txt in the repo: the standard configures it in Cloudflare Security Settings (remove this copy)", S);
+    const exp = /Expires:\s*(\S+)/.exec(site.read(S))?.[1];
+    if (exp) {
+      const days = Math.floor((Date.parse(exp) - Date.now()) / 86_400_000);
+      report.add(days < 0 ? "FAIL" : days < 60 ? "WARN" : "PASS", `security.txt expires in ${days} days`, days < 60 ? S : undefined);
+    }
+  }
+}

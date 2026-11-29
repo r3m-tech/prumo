@@ -1,0 +1,68 @@
+# Prumo
+
+[![CI](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml/badge.svg)](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml)
+
+Static site check. *Prumo* is Portuguese for a plumb line, the tool that tells whether a wall is straight. This GitHub Action checks a static site, published from a `docs/` folder, against one shared standard: references, sitemap, SEO and JSON-LD, accessibility basics, security headers, web manifest and valid HTML. It reads the files only; nothing is fetched from the live site.
+
+## Usage
+
+```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r3m-tech/prumo@v1
+```
+
+Problems show up as annotations on the pull request's files and in the job summary. The step fails when any check fails.
+
+### Inputs
+
+| Input | Default | What it does |
+|---|---|---|
+| `path` | `docs` | Folder published as the site. |
+| `site` | canonical of `index.html` | Production URL. Absolute URLs on this host are checked as local files. |
+| `creator` | — | `@id` the `WebSite` node's `creator` must reference, for sites made for a client. Also rejects `sameAs` pointing at the creator. |
+| `ignore-unused` | — | Globs, one per line, of files kept on purpose without references (e.g. `assets/images/logo*.svg`). |
+| `html-validate` | `true` | Run [html-validate](https://html-validate.org/). A `.htmlvalidate.json` in the repo overrides the default `html-validate:standard` preset. |
+| `fail-on-warning` | `false` | Fail on warnings too. |
+
+Outputs: `failures` and `warnings` (counts).
+
+## What it checks
+
+- **References**: every local link, image, script, stylesheet, CSS `url()`, manifest icon, sitemap URL and absolute URL on the site's own host points to a file that exists; every file is used by something; every page is in `sitemap.xml`.
+- **No inline code**: no `<style>`, `style="…"`, `<script>` with code or `on…=` handlers (JSON-LD is fine), since the CSP blocks them in production.
+- **Home page**: canonical (`https://www.…/`), title and description length, Open Graph and Twitter tags, `og-image.jpg` at 1200×630 under 300 KB, icons and manifest links, styles in `assets/css/`, scripts with `defer`/`async`, images with `alt` and sizes, the LCP image not lazy, one `<h1>`, heading levels, `aria-label` containing the visible text, in-page anchors, images-only links with a name.
+- **JSON-LD**: parses, has a `WebSite` node with the right `@id`, no self-serving `Review`/`aggregateRating`, offers as `Service` nodes, FAQ answers identical to the visible text.
+- **Security headers** (`_headers`, Cloudflare Pages): CSP without `unsafe-*` and with every external origin the page loads, HSTS without `preload`, the other standard headers and `noindex` on `*.pages.dev`.
+- **Files**: the standard's required files, manifest fields and icon/screenshot sizes, `robots.txt` sitemap line, `llms.txt` format, 404 page with `noindex`, GA4 only with a consent banner and a privacy page.
+- **HTML**: html-validate on every page.
+
+## Run locally
+
+```sh
+npm ci
+npm run build
+node dist/cli.js path/to/docs [--creator ID] [--ignore-unused GLOB]
+```
+
+## Development
+
+Node 24. `npm run all` type-checks, runs the tests and rebuilds `dist/`, which is committed (the action runs it directly). CI fails when `dist/` doesn't match the source.
+
+Releases: tag `vX.Y.Z` and move the `v1` tag to it.
+
+## License
+
+[MIT](LICENSE)

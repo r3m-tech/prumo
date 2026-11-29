@@ -1,0 +1,99 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { parsePage, type Page } from "./html.js";
+
+export interface Options {
+  /** Folder published as the site (docs/ in the standard). */
+  dir: string;
+  /** Production origin, e.g. https://www.example.com. Read from index.html's canonical when absent. */
+  site?: string;
+  /** @id the WebSite node's `creator` must reference (sites made for a client). */
+  creator?: string;
+  /** Run html-validate on every page (default true). */
+  htmlValidate?: boolean;
+  /** Globs (relative to dir) of files kept on purpose without references, e.g. vector sources. */
+  ignoreUnused?: string[];
+}
+
+/** The published folder: its files, parsed pages and URL resolution. */
+export class Site {
+  readonly root: string;
+  readonly files: string[];
+  readonly pages = new Map<string, Page>();
+  readonly origin: string | undefined;
+  /** The canonical URL of the home page, as written (https://www.example.com/). */
+  readonly canonical: string | undefined;
+
+  constructor(readonly options: Options) {
+    this.root = path.resolve(options.dir);
+    this.files = existsSync(this.root) ? walk(this.root).sort() : [];
+    const home = this.has("index.html") ? this.read("index.html") : "";
+    this.canonical = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i
+      .exec(home)?.[0]
+      .match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
+    const site = options.site ?? this.canonical;
+    this.origin = site ? new URL(site).origin : undefined;
+    for (const file of this.files.filter((f) => f.endsWith(".html"))) {
+      this.pages.set(file, parsePage(this.read(file), this.origin));
+    }
+  }
+
+  has(file: string): boolean {
+    return this.files.includes(file);
+  }
+
+  abs(file: string): string {
+    return path.join(this.root, file);
+  }
+
+  read(file: string): string {
+    return readFileSync(this.abs(file), "utf8");
+  }
+
+  size(file: string): number {
+    return statSync(this.abs(file)).size;
+  }
+
+  /**
+   * The site file a URL points to (relative path, may not exist), or undefined for URLs
+   * outside the site (other hosts, mailto:, data:, in-page anchors).
+   * `from` is the referring file; null resolves against the site root.
+   */
+  resolve(url: string, from: string | null): string | undefined {
+    const raw = url.trim();
+    if (!raw || raw.startsWith("#") || raw.startsWith("?")) return undefined;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) {
+      let u: URL;
+      try {
+        u = new URL(raw.startsWith("//") ? "https:" + raw : raw);
+      } catch {
+        return undefined;
+      }
+      if (!this.origin || u.origin !== this.origin) return undefined;
+      return this.toFile(decodeURIComponent(u.pathname));
+    }
+    const pathname = decodeURIComponent(raw.split(/[?#]/)[0]!);
+    if (pathname.startsWith("/")) return this.toFile(pathname);
+    const base = from === null ? "/" : "/" + path.posix.dirname(from) + "/";
+    return this.toFile(path.posix.join(base, pathname) + (pathname.endsWith("/") ? "/" : ""));
+  }
+
+  private toFile(pathname: string): string {
+    let file = path.posix.normalize(pathname).replace(/^\/+/, "");
+    if (file === "" || file === "." || pathname.endsWith("/")) file = path.posix.join(file, "index.html");
+    else if (!this.has(file) && this.has(path.posix.join(file, "index.html"))) {
+      file = path.posix.join(file, "index.html");
+    }
+    return file;
+  }
+}
+
+function walk(root: string, dir = ""): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = dir ? `${dir}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...walk(root, rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
