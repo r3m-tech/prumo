@@ -9,7 +9,7 @@ export default defineConfig({
       exclude: ["src/main.ts", "src/cli.ts"],
       reporter: ["text", "lcov"],
       // Just under today's numbers: CI fails if coverage drops.
-      thresholds: { lines: 90, statements: 85, functions: 80, branches: 70 },
+      thresholds: { lines: 98, statements: 98, functions: 98, branches: 90 },
     },
   },
 });
