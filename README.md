@@ -73,7 +73,9 @@ node dist/cli.js path/to/docs [--creator ID] [--ignore-unused GLOB]
 
 Node 24. `npm run all` type-checks, runs the tests and rebuilds `dist/`, which is committed (the action runs it directly). CI fails when `dist/` doesn't match the source.
 
-Releases: tag `vX.Y.Z` and move the `v1` tag to it.
+PR titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `ci:`, `chore:` …), checked in CI: they become the commits on `main` and the changelog.
+
+Releases are automated with [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`). Every merge to `main` opens or updates a `chore(main): release X.Y.Z` PR with [`CHANGELOG.md`](CHANGELOG.md) and the `package.json` version (`feat` → minor, `fix` → patch, `feat!` → major). Merging it tags `vX.Y.Z`, publishes the GitHub release and moves `v1` to it. Dependabot proposes dependency and action updates daily; every action is pinned to a commit SHA.
 
 ## License
 

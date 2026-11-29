@@ -1,0 +1,36 @@
+# Changelog
+
+From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
+
+## [1.1.3](https://github.com/r3m-tech/prumo/compare/v1.1.2...v1.1.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* a home with no fetchpriority image is INFO, not WARN ([#4](https://github.com/r3m-tech/prumo/issues/4)) ([493ba0a](https://github.com/r3m-tech/prumo/commit/493ba0a9097e56e7ddba6ac45ed134cb475c9e81))
+
+## [1.1.2](https://github.com/r3m-tech/prumo/compare/v1.1.1...v1.1.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* quote the action description (a colon broke action.yml) ([#3](https://github.com/r3m-tech/prumo/issues/3)) ([bb70647](https://github.com/r3m-tech/prumo/commit/bb7064743cce8b168ca2e493edfdf73c3bba8dd5))
+
+## [1.1.1](https://github.com/r3m-tech/prumo/compare/v1.1.0...v1.1.1) (2026-11-29)
+
+Broken: `action.yml` doesn't load (unquoted colon in the description). Use 1.1.2.
+
+### Bug Fixes
+
+* shorten the action description for the Marketplace (under 125 characters) ([#2](https://github.com/r3m-tech/prumo/issues/2)) ([5505f91](https://github.com/r3m-tech/prumo/commit/5505f917c9c322a7db7ed59870480bb3d86e2cfe))
+
+## [1.1.0](https://github.com/r3m-tech/prumo/compare/v1.0.0...v1.1.0) (2026-11-29)
+
+
+### Features
+
+* host profiles for Cloudflare Pages and GitHub Pages: a `host` input (auto, cloudflare-pages, github-pages) with rules for each host, inline scripts allowed by their sha256 in the CSP, `#id` checks in SVG sprites ([#1](https://github.com/r3m-tech/prumo/issues/1)) ([bb33d41](https://github.com/r3m-tech/prumo/commit/bb33d411ae9b0abd2a4c9bb0ce298dcbc28f2fd5))
+
+## 1.0.0 (2026-11-28)
+
+First release: local references and unused files, sitemap, inline code, SEO and JSON-LD, security headers, web manifest and HTML (html-validate).
