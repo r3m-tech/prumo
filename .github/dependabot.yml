@@ -1,6 +1,10 @@
-# Daily update PRs, one per dependency (no groups, so each bump can be accepted or ignored
-# on its own). GitHub Actions are pinned to commit SHAs; Dependabot bumps the SHA together
-# with its `# vX.Y.Z` comment.
+# Daily update PRs, one per dependency, so each bump can be accepted or ignored on its own.
+# Only exception: packages that must move together (vitest and its @vitest/* plugins require
+# the exact same version), grouped so npm can install them.
+#
+# Runtime dependencies are bundled into dist/: their PRs are titled fix(deps) so merging one
+# makes a patch release (release-please), and dependabot-dist.yml rebuilds dist/ in the PR.
+# GitHub Actions are pinned to commit SHAs; Dependabot bumps the SHA with its # vX.Y.Z comment.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,8 +12,11 @@ updates:
     schedule:
       interval: daily
     commit-message:
-      prefix: chore(deps)
+      prefix: fix(deps)
       prefix-development: chore(deps-dev)
+    groups:
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
 
   - package-ecosystem: github-actions
     directory: /

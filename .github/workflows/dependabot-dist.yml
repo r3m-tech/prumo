@@ -1,0 +1,56 @@
+# Dependabot updates package-lock.json but not dist/, where the runtime dependencies are bundled.
+# On Dependabot's npm PRs this rebuilds dist/ and, when it changed, commits it to the PR branch.
+#
+# It pushes as the r3m-tech-release App: a push with GITHUB_TOKEN wouldn't trigger CI on the new
+# commit, so the required checks would never run. Workflows started by Dependabot only get
+# Dependabot secrets, hence RELEASE_APP_PRIVATE_KEY is also a Dependabot secret. The PR branch
+# lives in this repo (Dependabot never opens PRs from forks) and the job only runs npm's build.
+name: Dependabot dist
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: [package.json, package-lock.json]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-dist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rebuild:
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/npm_and_yarn/') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          # the App's Client ID (public, not a secret)
+          client-id: Iv23liW39sMO9BEvrTp6
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+
+      - name: Commit dist/ when it changed
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if git diff --quiet -- dist/; then echo "dist/ already up to date"; exit 0; fi
+          git config user.name "r3m-tech-release[bot]"
+          git config user.email "362824493+r3m-tech-release[bot]@users.noreply.github.com"
+          git add dist/
+          git commit -m "build: rebuild dist/ for the dependency update"
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
