@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parsePage, type Page } from "./html.js";
+
+export type Host = "cloudflare-pages" | "github-pages";
 
 export interface Options {
   /** Folder published as the site (docs/ in the standard). */
@@ -13,6 +16,8 @@ export interface Options {
   htmlValidate?: boolean;
   /** Globs (relative to dir) of files kept on purpose without references, e.g. vector sources. */
   ignoreUnused?: string[];
+  /** Where the site is served; "auto" (default) reads it from the files: a CNAME or .nojekyll means GitHub Pages. */
+  host?: Host | "auto";
 }
 
 /** The published folder: its files, parsed pages and URL resolution. */
@@ -23,6 +28,9 @@ export class Site {
   readonly origin: string | undefined;
   /** The canonical URL of the home page, as written (https://www.example.com/). */
   readonly canonical: string | undefined;
+  readonly host: Host;
+  /** How the host was chosen, for the report. */
+  readonly hostReason: string;
 
   constructor(readonly options: Options) {
     this.root = path.resolve(options.dir);
@@ -33,9 +41,37 @@ export class Site {
       .match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
     const site = options.site ?? this.canonical;
     this.origin = site ? new URL(site).origin : undefined;
+    if (options.host && options.host !== "auto") {
+      this.host = options.host;
+      this.hostReason = "set in the workflow";
+    } else if (this.has("CNAME") || this.has(".nojekyll")) {
+      this.host = "github-pages";
+      this.hostReason = `detected from ${this.has("CNAME") ? "CNAME" : ".nojekyll"}`;
+    } else {
+      this.host = "cloudflare-pages";
+      this.hostReason = "no CNAME or .nojekyll";
+    }
     for (const file of this.files.filter((f) => f.endsWith(".html"))) {
       this.pages.set(file, parsePage(this.read(file), this.origin));
     }
+  }
+
+  /**
+   * The Content-Security-Policy that applies to a page: its own <meta http-equiv> if it has one,
+   * otherwise the one in _headers on Cloudflare Pages (GitHub Pages doesn't read _headers).
+   */
+  csp(file: string): string | undefined {
+    const meta = this.pages.get(file)?.meta["content-security-policy"];
+    if (meta) return meta;
+    if (this.host !== "cloudflare-pages" || !this.has("_headers")) return undefined;
+    return /Content-Security-Policy:\s*(.+)/.exec(this.read("_headers"))?.[1];
+  }
+
+  /** True when the CSP of `file` allows this inline script by its SHA-256 hash. */
+  allowsScript(file: string, code: string): boolean {
+    const scriptSrc = /(?:^|;)\s*script-src\s+([^;]*)/.exec(this.csp(file) ?? "")?.[1] ?? "";
+    const hash = createHash("sha256").update(code, "utf8").digest("base64");
+    return scriptSrc.includes(`'sha256-${hash}'`);
   }
 
   has(file: string): boolean {

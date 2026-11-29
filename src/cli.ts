@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { audit } from "./audit.js";
 
-const USAGE = `Usage: prumo [DIR] [--site URL] [--creator ID] [--ignore-unused GLOB]... [--no-html-validate] [--fail-on-warning]
+const USAGE = `Usage: prumo [DIR] [--host auto|cloudflare-pages|github-pages] [--site URL] [--creator ID] [--ignore-unused GLOB]... [--no-html-validate] [--fail-on-warning]
 
 Checks a static site folder (default: docs) against the static-site standard.
 Exit code 1 when any check fails.`;
@@ -11,6 +11,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     site: { type: "string" },
+    host: { type: "string", default: "auto" },
     creator: { type: "string" },
     "ignore-unused": { type: "string", multiple: true },
     "no-html-validate": { type: "boolean" },
@@ -27,6 +28,7 @@ if (values.help) {
 const report = await audit({
   dir: positionals[0] ?? "docs",
   site: values.site,
+  host: values.host as "auto" | "cloudflare-pages" | "github-pages",
   creator: values.creator,
   htmlValidate: !values["no-html-validate"],
   ignoreUnused: values["ignore-unused"],

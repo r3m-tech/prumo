@@ -4,7 +4,7 @@ import type { Site } from "../site.js";
 import { imageDims } from "../images.js";
 
 const REQUIRED = [
-  "index.html", "404.html", "_headers", "robots.txt", "sitemap.xml", "llms.txt", "favicon.ico",
+  "index.html", "404.html", "robots.txt", "sitemap.xml", "llms.txt", "favicon.ico",
   "assets/images/og-image.jpg", "assets/js/analytics.js",
   "assets/images/icons/manifest.webmanifest", "assets/images/icons/apple-touch-icon.png",
   "assets/images/icons/icon-192.png", "assets/images/icons/icon-512.png",
@@ -12,16 +12,37 @@ const REQUIRED = [
   "assets/images/screenshots/wide.jpg", "assets/images/screenshots/mobile.jpg",
 ];
 
-/** Required files and leftovers from GitHub Pages. */
+/** Required files, and the files each host reads. */
 export function checkStructure(site: Site, report: Report): void {
+  report.info(`host: ${site.host} (${site.hostReason})`);
   report.check(path.basename(site.root) === "docs", `site published from docs/ (checked folder: ${path.basename(site.root)}/)`);
-  const missing = REQUIRED.filter((f) => !site.has(f));
+  const required = [...REQUIRED, ...(site.host === "cloudflare-pages" ? ["_headers"] : ["CNAME", ".nojekyll"])];
+  const missing = required.filter((f) => !site.has(f));
   report.check(!missing.length, "required files" + (missing.length ? ` — missing: ${missing.join(", ")}` : ""));
   if (!site.has("assets/images/icons/favicon.svg") && !site.has("assets/images/icons/favicon.png")) {
     report.warn("no assets/images/icons/favicon.svg (or favicon.png) source icon");
   }
-  for (const f of ["CNAME", ".nojekyll"]) {
-    if (site.has(f)) report.warn(`${f} present (GitHub Pages only; remove it on Cloudflare Pages)`, f);
+
+  if (site.host === "cloudflare-pages") {
+    for (const f of ["CNAME", ".nojekyll"]) {
+      if (site.has(f)) report.warn(`${f} is read only by GitHub Pages (remove it, or set host: github-pages)`, f);
+    }
+    return;
+  }
+
+  // GitHub Pages
+  if (site.has("CNAME")) {
+    const cname = site.read("CNAME").trim();
+    const host = site.canonical ? new URL(site.canonical).host : undefined;
+    report.check(!host || cname === host, `CNAME ${cname}` + (host && cname !== host ? ` differs from the canonical host ${host}` : ""), "FAIL", "CNAME");
+  }
+  // Without .nojekyll, Jekyll drops files and folders starting with _ or . (e.g. .well-known/).
+  const hidden = site.files.filter((f) => f.split("/").some((part) => part.startsWith("_") || (part.startsWith(".") && part !== ".nojekyll")));
+  if (hidden.length && !site.has(".nojekyll")) {
+    report.fail(`without .nojekyll, GitHub Pages doesn't publish ${hidden.slice(0, 3).join(", ")}`);
+  }
+  if (site.has("_headers")) {
+    report.warn("_headers is read only by Cloudflare Pages (remove it, or set host: cloudflare-pages)", "_headers");
   }
 }
 
@@ -42,7 +63,14 @@ export function check404(site: Site, report: Report): void {
 /** Security headers in _headers. `external` = origins the home page loads. */
 export function checkHeaders(site: Site, report: Report, external: Set<string>): void {
   const F = "_headers";
-  if (!site.has(F)) return;
+  if (site.host !== "cloudflare-pages") {
+    // GitHub Pages sends no custom headers; a <meta> CSP is the only option there.
+    if (site.host === "github-pages" && !site.pages.get("index.html")?.meta["content-security-policy"]) {
+      report.info("no CSP: GitHub Pages can't send custom headers; add <meta http-equiv=\"Content-Security-Policy\"> to the pages if you want one");
+    }
+    return;
+  }
+  if (!site.has(F)) return; // reported as a missing required file
   const text = site.read(F);
   const csp = /Content-Security-Policy:\s*(.+)/.exec(text)?.[1];
   if (!csp) report.fail("_headers has no Content-Security-Policy", F);
@@ -127,15 +155,20 @@ export function checkTextFiles(site: Site, report: Report): void {
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
-      if (site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
+      if (site.host === "cloudflare-pages" && site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
         report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
       }
     }
     if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);
   }
   const S = ".well-known/security.txt";
+  if (!site.has(S) && site.host === "github-pages") {
+    report.warn("no .well-known/security.txt (RFC 9116); on GitHub Pages it has to be in the repo");
+  }
   if (site.has(S)) {
-    report.warn("security.txt in the repo: the standard configures it in Cloudflare Security Settings (remove this copy)", S);
+    if (site.host === "cloudflare-pages") {
+      report.warn("security.txt in the repo: on Cloudflare the standard configures it in Security Settings (remove this copy)", S);
+    }
     const exp = /Expires:\s*(\S+)/.exec(site.read(S))?.[1];
     if (exp) {
       const days = Math.floor((Date.parse(exp) - Date.now()) / 86_400_000);

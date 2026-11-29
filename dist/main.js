@@ -33677,6 +33677,7 @@ var Report = class {
 };
 
 // src/site.ts
+import { createHash } from "node:crypto";
 import { existsSync as existsSync2, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -35879,7 +35880,7 @@ var VOID = /* @__PURE__ */ new Set([
 ]);
 var SKIP_TEXT = /* @__PURE__ */ new Set(["script", "style", "svg", "template"]);
 var LANDMARKS = /* @__PURE__ */ new Set(["nav", "section", "aside", "main", "header", "footer", "form", "dialog"]);
-var URL_ATTRS = /* @__PURE__ */ new Set(["href", "src", "poster", "action", "data"]);
+var URL_ATTRS = /* @__PURE__ */ new Set(["href", "xlink:href", "src", "poster", "action", "data"]);
 function parsePage(source, site) {
   const lineStarts = [0];
   for (let i = 0; i < source.length; i++) if (source[i] === "\n") lineStarts.push(i + 1);
@@ -35986,7 +35987,7 @@ function parsePage(source, site) {
           if (script.attrs.type === "application/ld+json") {
             page.jsonld.push({ text: script.text, line: script.line });
           } else if (!("src" in script.attrs) && script.text.trim()) {
-            page.inline.push({ what: "<script> with code", line: script.line });
+            page.inline.push({ what: "<script> with code", line: script.line, code: script.text });
           }
           script = void 0;
         } else if (tag === "title") inTitle = false;
@@ -36035,6 +36036,16 @@ var Site = class {
     this.canonical = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/i.exec(home)?.[0].match(/\bhref=["']?([^"'\s>]+)/i)?.[1];
     const site = options.site ?? this.canonical;
     this.origin = site ? new URL(site).origin : void 0;
+    if (options.host && options.host !== "auto") {
+      this.host = options.host;
+      this.hostReason = "set in the workflow";
+    } else if (this.has("CNAME") || this.has(".nojekyll")) {
+      this.host = "github-pages";
+      this.hostReason = `detected from ${this.has("CNAME") ? "CNAME" : ".nojekyll"}`;
+    } else {
+      this.host = "cloudflare-pages";
+      this.hostReason = "no CNAME or .nojekyll";
+    }
     for (const file of this.files.filter((f) => f.endsWith(".html"))) {
       this.pages.set(file, parsePage(this.read(file), this.origin));
     }
@@ -36046,6 +36057,25 @@ var Site = class {
   origin;
   /** The canonical URL of the home page, as written (https://www.example.com/). */
   canonical;
+  host;
+  /** How the host was chosen, for the report. */
+  hostReason;
+  /**
+   * The Content-Security-Policy that applies to a page: its own <meta http-equiv> if it has one,
+   * otherwise the one in _headers on Cloudflare Pages (GitHub Pages doesn't read _headers).
+   */
+  csp(file) {
+    const meta = this.pages.get(file)?.meta["content-security-policy"];
+    if (meta) return meta;
+    if (this.host !== "cloudflare-pages" || !this.has("_headers")) return void 0;
+    return /Content-Security-Policy:\s*(.+)/.exec(this.read("_headers"))?.[1];
+  }
+  /** True when the CSP of `file` allows this inline script by its SHA-256 hash. */
+  allowsScript(file, code) {
+    const scriptSrc = /(?:^|;)\s*script-src\s+([^;]*)/.exec(this.csp(file) ?? "")?.[1] ?? "";
+    const hash = createHash("sha256").update(code, "utf8").digest("base64");
+    return scriptSrc.includes(`'sha256-${hash}'`);
+  }
   has(file) {
     return this.files.includes(file);
   }
@@ -36114,6 +36144,9 @@ var NOT_REFERENCED = [
   "llms.txt",
   "favicon.ico",
   // browsers request /favicon.ico directly
+  "CNAME",
+  // GitHub Pages settings, checked by the host rules
+  ".nojekyll",
   ".well-known/**"
 ];
 function checkReferences(site, report) {
@@ -36122,12 +36155,24 @@ function checkReferences(site, report) {
   const ref = (from, line, url, base = from) => {
     const file = site.resolve(url, base);
     if (file === void 0) return;
-    if (site.has(file)) used.add(file);
-    else report.fail(`broken reference ${url}`, from, line);
+    if (!site.has(file)) {
+      report.fail(`broken reference ${url}`, from, line);
+      return;
+    }
+    used.add(file);
+    const fragment = url.split("#")[1];
+    if (fragment && file.endsWith(".svg") && !new RegExp(`\\bid=["']${escape2(decodeURIComponent(fragment))}["']`).test(site.read(file))) {
+      report.fail(`broken reference ${url}: no id="${fragment}" in ${file}`, from, line);
+    }
   };
   for (const [file, page] of site.pages) {
     for (const r of page.refs) ref(file, r.line, r.url);
-    for (const i of page.inline) report.fail(`inline code (${i.what}); the CSP blocks it`, file, i.line);
+    const csp = site.csp(file) !== void 0;
+    for (const i of page.inline) {
+      if (i.code !== void 0 && site.allowsScript(file, i.code)) continue;
+      if (csp) report.fail(`inline code (${i.what}) blocked by the CSP: move it to a file, or allow a script by its sha256`, file, i.line);
+      else report.warn(`inline code (${i.what}): runs only because no CSP applies here; move it to a file`, file, i.line);
+    }
   }
   for (const css of site.files.filter((f) => f.endsWith(".css"))) {
     const text = site.read(css);
@@ -37485,7 +37530,6 @@ import path3 from "node:path";
 var REQUIRED = [
   "index.html",
   "404.html",
-  "_headers",
   "robots.txt",
   "sitemap.xml",
   "llms.txt",
@@ -37502,14 +37546,31 @@ var REQUIRED = [
   "assets/images/screenshots/mobile.jpg"
 ];
 function checkStructure(site, report) {
+  report.info(`host: ${site.host} (${site.hostReason})`);
   report.check(path3.basename(site.root) === "docs", `site published from docs/ (checked folder: ${path3.basename(site.root)}/)`);
-  const missing = REQUIRED.filter((f) => !site.has(f));
+  const required = [...REQUIRED, ...site.host === "cloudflare-pages" ? ["_headers"] : ["CNAME", ".nojekyll"]];
+  const missing = required.filter((f) => !site.has(f));
   report.check(!missing.length, "required files" + (missing.length ? ` \u2014 missing: ${missing.join(", ")}` : ""));
   if (!site.has("assets/images/icons/favicon.svg") && !site.has("assets/images/icons/favicon.png")) {
     report.warn("no assets/images/icons/favicon.svg (or favicon.png) source icon");
   }
-  for (const f of ["CNAME", ".nojekyll"]) {
-    if (site.has(f)) report.warn(`${f} present (GitHub Pages only; remove it on Cloudflare Pages)`, f);
+  if (site.host === "cloudflare-pages") {
+    for (const f of ["CNAME", ".nojekyll"]) {
+      if (site.has(f)) report.warn(`${f} is read only by GitHub Pages (remove it, or set host: github-pages)`, f);
+    }
+    return;
+  }
+  if (site.has("CNAME")) {
+    const cname = site.read("CNAME").trim();
+    const host = site.canonical ? new URL(site.canonical).host : void 0;
+    report.check(!host || cname === host, `CNAME ${cname}` + (host && cname !== host ? ` differs from the canonical host ${host}` : ""), "FAIL", "CNAME");
+  }
+  const hidden = site.files.filter((f) => f.split("/").some((part) => part.startsWith("_") || part.startsWith(".") && part !== ".nojekyll"));
+  if (hidden.length && !site.has(".nojekyll")) {
+    report.fail(`without .nojekyll, GitHub Pages doesn't publish ${hidden.slice(0, 3).join(", ")}`);
+  }
+  if (site.has("_headers")) {
+    report.warn("_headers is read only by Cloudflare Pages (remove it, or set host: cloudflare-pages)", "_headers");
   }
 }
 function check404(site, report) {
@@ -37526,6 +37587,12 @@ function check404(site, report) {
 }
 function checkHeaders(site, report, external) {
   const F = "_headers";
+  if (site.host !== "cloudflare-pages") {
+    if (site.host === "github-pages" && !site.pages.get("index.html")?.meta["content-security-policy"]) {
+      report.info(`no CSP: GitHub Pages can't send custom headers; add <meta http-equiv="Content-Security-Policy"> to the pages if you want one`);
+    }
+    return;
+  }
   if (!site.has(F)) return;
   const text = site.read(F);
   const csp = /Content-Security-Policy:\s*(.+)/.exec(text)?.[1];
@@ -37606,15 +37673,20 @@ function checkTextFiles(site, report) {
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
-      if (site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
+      if (site.host === "cloudflare-pages" && site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
         report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
       }
     }
     if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);
   }
   const S = ".well-known/security.txt";
+  if (!site.has(S) && site.host === "github-pages") {
+    report.warn("no .well-known/security.txt (RFC 9116); on GitHub Pages it has to be in the repo");
+  }
   if (site.has(S)) {
-    report.warn("security.txt in the repo: the standard configures it in Cloudflare Security Settings (remove this copy)", S);
+    if (site.host === "cloudflare-pages") {
+      report.warn("security.txt in the repo: on Cloudflare the standard configures it in Security Settings (remove this copy)", S);
+    }
     const exp = /Expires:\s*(\S+)/.exec(site.read(S))?.[1];
     if (exp) {
       const days = Math.floor((Date.parse(exp) - Date.now()) / 864e5);
@@ -72577,10 +72649,14 @@ async function run2() {
   const dir = getInput("path") || "docs";
   const site = getInput("site") || void 0;
   const creator = getInput("creator") || void 0;
+  const host = getInput("host") || "auto";
+  if (!["auto", "cloudflare-pages", "github-pages"].includes(host)) {
+    throw new Error(`host must be auto, cloudflare-pages or github-pages (got "${host}")`);
+  }
   const htmlValidate = getBooleanInput("html-validate");
   const failOnWarning = getBooleanInput("fail-on-warning");
   const ignoreUnused = getMultilineInput("ignore-unused");
-  const report = await audit({ dir, site, creator, htmlValidate, ignoreUnused });
+  const report = await audit({ dir, site, creator, htmlValidate, ignoreUnused, host });
   info(report.format());
   for (const r of report.results) {
     if (r.level !== "FAIL" && r.level !== "WARN") continue;

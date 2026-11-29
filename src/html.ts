@@ -53,7 +53,7 @@ export interface Page {
   /** Every URL the page loads or links to, with JSON-LD URLs on the site's own host. */
   refs: Ref[];
   /** Inline CSS/JS the CSP would block. */
-  inline: { what: string; line: number }[];
+  inline: { what: string; line: number; code?: string }[];
   jsonld: { text: string; line: number }[];
 }
 
@@ -62,7 +62,7 @@ const VOID = new Set([
 ]);
 const SKIP_TEXT = new Set(["script", "style", "svg", "template"]);
 const LANDMARKS = new Set(["nav", "section", "aside", "main", "header", "footer", "form", "dialog"]);
-const URL_ATTRS = new Set(["href", "src", "poster", "action", "data"]);
+const URL_ATTRS = new Set(["href", "xlink:href", "src", "poster", "action", "data"]);
 
 /** Parses an HTML page into the parts the checks need. `site` is the canonical origin (https://www.example.com). */
 export function parsePage(source: string, site?: string): Page {
@@ -169,7 +169,7 @@ export function parsePage(source: string, site?: string): Page {
           if (script.attrs.type === "application/ld+json") {
             page.jsonld.push({ text: script.text, line: script.line });
           } else if (!("src" in script.attrs) && script.text.trim()) {
-            page.inline.push({ what: "<script> with code", line: script.line });
+            page.inline.push({ what: "<script> with code", line: script.line, code: script.text });
           }
           script = undefined;
         } else if (tag === "title") inTitle = false;
