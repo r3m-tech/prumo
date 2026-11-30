@@ -2,6 +2,13 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.2.3](https://github.com/r3m-tech/prumo/compare/v1.2.2...v1.2.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* the npm package no longer installs its bundled dependencies ([#26](https://github.com/r3m-tech/prumo/issues/26)) ([577c177](https://github.com/r3m-tech/prumo/commit/577c177d32253ad44be476a0e8258f9d5a705617))
+
 ## [1.2.2](https://github.com/r3m-tech/prumo/compare/v1.2.1...v1.2.2) (2026-11-30)
 
 
