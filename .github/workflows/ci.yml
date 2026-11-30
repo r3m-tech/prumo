@@ -68,6 +68,30 @@ jobs:
           WARNINGS: ${{ steps.check.outputs.warnings }}
         run: test "$FAILURES" = 0 && test "$WARNINGS" = 0
 
+  # The npm package as users get it: packed from the committed dist/, unpacked into an empty
+  # folder (no node_modules anywhere above it) and run on the fixture site. Fails if the package
+  # declares dependencies or dist/ needs anything esbuild didn't bundle.
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Pack, unpack alone and run
+        run: |
+          file=$(npm pack --ignore-scripts --silent)
+          dir="$RUNNER_TEMP/package-alone"
+          mkdir -p "$dir" && tar -xzf "$file" -C "$dir"
+          deps=$(jq -c '.dependencies // {}' "$dir/package/package.json")
+          [ "$deps" = "{}" ] || { echo "::error::the package declares dependencies: $deps (bundle them in dist/ and list them as devDependencies)"; exit 1; }
+          site="$PWD/test/fixtures/good/docs"
+          cd "$dir"
+          node package/dist/cli.js "$site" --creator "https://www.maker.example/#org"
+
   # The workflows themselves: actionlint (syntax, expressions, shellcheck on run: scripts) and
   # zizmor (security: injection through ${{ }}, risky triggers, broad permissions, credentials
   # left on disk). zizmor's findings also go to the Security tab (code scanning).

@@ -2,8 +2,11 @@
 # Only exception: packages that must move together (vitest and its @vitest/* plugins require
 # the exact same version), grouped so npm can install them.
 #
-# Runtime dependencies are bundled into dist/: their PRs are titled fix(deps) so merging one
-# makes a patch release (release-please), and dependabot-dist.yml rebuilds dist/ in the PR.
+# Every npm dependency is a devDependency: the libraries Prumo uses are bundled into dist/ by
+# esbuild, so the published package installs nothing. Whether a bump changes what users get is
+# decided by its effect, not its section: dependabot-dist.yml rebuilds dist/ in the PR and, when
+# dist/ changed, retitles it fix(deps) so merging it makes a patch release (release-please);
+# otherwise it stays chore(deps-dev), with no release.
 # GitHub Actions are pinned to commit SHAs; Dependabot bumps the SHA with its # vX.Y.Z comment.
 #
 # Cooldown: a new version is only proposed 7 days after it is published (malicious releases
