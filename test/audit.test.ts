@@ -35,6 +35,9 @@ class Edit {
     writeFileSync(p, after);
     return this;
   }
+  read(file: string): string {
+    return readFileSync(path.join(this.dir, file), "utf8");
+  }
   write(file: string, content: string | Buffer): this {
     writeFileSync(path.join(this.dir, file), content);
     return this;
@@ -547,11 +550,32 @@ describe("config and text files", () => {
     await expectMessage(dir, "FAIL", /CSP in _headers doesn't allow www\.googletagmanager\.com/);
   });
 
-  it("runs the GA4 checks only when analytics.js loads it, not when it just names the domain", async () => {
+  it("doesn't take a lookalike host in analytics.js for GA4", async () => {
     const A = "assets/js/analytics.js";
     const dir = site((e) => e
-      .replace(A, "https://www.googletagmanager.com/gtag/js?id=G-TEST", "/assets/js/local.js // not googletagmanager.com")
+      .replace(A, "https://www.googletagmanager.com/gtag/js?id=G-TEST", "https://evilwww.googletagmanager.com.example/x.js")
       .replace("_headers", " https://www.googletagmanager.com", ""));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/Google Analytics/));
+  });
+
+  it("detects GA4 however analytics.js builds its URL", async () => {
+    const A = "assets/js/analytics.js";
+    const dir = site((e) => e
+      .replace(A, '"https://www.googletagmanager.com/gtag/js?id=G-TEST"', '"https://www.googletagmanager.com" + "/gtag/js?id=G-TEST"')
+      .replace("_headers", " https://www.googletagmanager.com", ""));
+    await expectMessage(dir, "FAIL", /CSP in _headers doesn't allow www\.googletagmanager\.com/);
+  });
+
+  it("reads the CSP of the /* block, case-insensitively, for GA4", async () => {
+    const dir = site((e) => e
+      .replace("_headers", "Content-Security-Policy:", "content-security-policy:")
+      .write("_headers", "/404.html\n  Content-Security-Policy: default-src 'none'\n\n" + e.read("_headers")));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/Google Analytics/));
+  });
+
+  it("only notes GA4 under 'strict-dynamic', which hosts don't govern", async () => {
+    const dir = site((e) => e.replace("_headers", "script-src 'self' https://www.googletagmanager.com", "script-src 'strict-dynamic' 'sha256-x='"));
+    await expectMessage(dir, "INFO", /'strict-dynamic': GA4 loads if analytics\.js is trusted/);
     expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/Google Analytics/));
   });
 
@@ -715,6 +739,45 @@ describe("pages with unusual markup", () => {
       .replace("index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>')
       .replace("_headers", "script-src 'self'", "script-src 'self' https://evilcdn.example.net"));
     await expectMessage(dir, "FAIL", /cdn\.example\.net used by index\.html but not in the CSP/);
+  });
+
+  it("checks an external script against script-src, not any directive", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>')
+      .replace("_headers", "img-src 'self'", "img-src 'self' https:"));
+    await expectMessage(dir, "FAIL", /cdn\.example\.net used by index\.html but not in the CSP/);
+  });
+
+  it("checks an external stylesheet against style-src", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", '<link rel="stylesheet" href="https://fonts.example.org/a.css"></head>')
+      .replace("_headers", "style-src 'self'", "style-src 'self' https://fonts.example.org"));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/fonts\.example\.org/));
+  });
+
+  it("reports an external origin once, however many scripts load from it", async () => {
+    const dir = site((e) => e.replace("index.html", "</head>", '<script defer src="https://cdn.example.net/a.js"></script><script defer src="https://cdn.example.net/b.js"></script></head>'));
+    const fails = (await messages(dir, "FAIL")).filter((m) => /cdn\.example\.net/.test(m));
+    expect(fails).toHaveLength(1);
+  });
+
+  it("matches an external origin on another port", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", '<script defer src="https://cdn.example.net:8443/x.js"></script></head>')
+      .replace("_headers", "script-src 'self'", "script-src 'self' https://cdn.example.net:8443"));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/not in the CSP/));
+  });
+
+  it("lets 'self' cover a script loaded by the site's own absolute URL", async () => {
+    const dir = site((e) => e.replace("index.html", "</head>", '<script defer src="https://www.example.com/assets/js/site.js"></script></head>'));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/not in the CSP/));
+  });
+
+  it("explains an external script blocked by 'strict-dynamic'", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>')
+      .replace("_headers", "script-src 'self' https://www.googletagmanager.com", "script-src 'strict-dynamic' https://cdn.example.net"));
+    await expectMessage(dir, "FAIL", /external script from cdn\.example\.net .* 'strict-dynamic', so it loads only with a nonce or hash/);
   });
 
   it("lets external origins that are already in the CSP through", async () => {

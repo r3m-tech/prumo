@@ -1,5 +1,6 @@
 import path from "node:path";
-import { allowsHost } from "../csp.js";
+import { allowsHost, cspFromHeaders, SCRIPT_DIRECTIVES, strictDynamic, STYLE_DIRECTIVES } from "../csp.js";
+import type { External } from "./home.js";
 import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { imageDims } from "../images.js";
@@ -63,7 +64,7 @@ export function check404(site: Site, report: Report): void {
 }
 
 /** Security headers in _headers. `external` = origins the home page loads. */
-export function checkHeaders(site: Site, report: Report, external: Set<string>): void {
+export function checkHeaders(site: Site, report: Report, external: External[]): void {
   const F = "_headers";
   if (site.host !== "cloudflare-pages") {
     // GitHub Pages sends no custom headers; a <meta> CSP is the only option there.
@@ -74,12 +75,18 @@ export function checkHeaders(site: Site, report: Report, external: Set<string>):
   }
   if (!site.has(F)) return; // reported as a missing required file
   const text = site.read(F);
-  const csp = /Content-Security-Policy:\s*(.+)/.exec(text)?.[1];
+  const csp = cspFromHeaders(text);
   if (!csp) report.fail("_headers has no Content-Security-Policy", F);
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
-    for (const host of external) {
-      if (!allowsHost(csp, host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
+    const self = site.origin ? parseUrl(site.origin)?.hostname : undefined;
+    for (const { host, kind } of external) {
+      const chain = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
+      if (allowsHost(csp, host, chain, self)) continue;
+      if (kind === "script" && strictDynamic(csp, chain)) {
+        report.fail(`external script from ${host} used by index.html: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, F);
+      }
+      else report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
     }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
@@ -152,15 +159,20 @@ export function checkTextFiles(site: Site, report: Report): void {
   if (site.has(A)) {
     const a = site.read(A);
     if (a.includes("{{") || /["']CF_[A-Z_]*TOKEN|TOKEN}}/.test(a)) report.fail("analytics.js still has a placeholder token", A);
-    // the loader's URL, not any mention of the domain (a comment, a lookalike host)
-    if (/(?:https:)?\/\/www\.googletagmanager\.com\//.test(a)) {
+    // the GA4 host as a whole name, however the URL is built: lookalikes (evilwww…, …com.evil.example)
+    // don't count; a comment naming it does, which only turns on more checks
+    if (/(?<![\w.-])www\.googletagmanager\.com(?![\w-]|\.[a-z])/i.test(a)) {
       // GA4 sets cookies: LGPD needs consent before loading it.
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
       if (site.host === "cloudflare-pages" && site.has("_headers")) {
-        const csp = /Content-Security-Policy:\s*(.+)/.exec(site.read("_headers"))?.[1] ?? "";
-        if (!allowsHost(csp, "www.googletagmanager.com", "script-src")) {
+        const csp = cspFromHeaders(site.read("_headers")) ?? "";
+        // gtag.js is a <script> analytics.js inserts: under 'strict-dynamic' a trusted script may load it
+        if (strictDynamic(csp, SCRIPT_DIRECTIVES)) {
+          report.info("the CSP uses 'strict-dynamic': GA4 loads if analytics.js is trusted (nonce or hash), not by host", "_headers");
+        }
+        else if (!allowsHost(csp, "www.googletagmanager.com", SCRIPT_DIRECTIVES)) {
           report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
         }
       }

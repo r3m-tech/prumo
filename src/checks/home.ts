@@ -13,10 +13,19 @@ const META = [
 
 type Node = Record<string, unknown>;
 
+/** An external origin the home page loads, and as what (the CSP directive that governs it depends on it). */
+export interface External {
+  host: string;
+  kind: "script" | "style";
+}
+
 /** SEO, images, headings, accessible names and JSON-LD of the home page. Returns external origins it loads. */
-export function checkHome(site: Site, report: Report): Set<string> {
+export function checkHome(site: Site, report: Report): External[] {
   const F = "index.html";
-  const external = new Set<string>();
+  const external: External[] = [];
+  const add = (host: string | undefined, kind: External["kind"]) => {
+    if (host && !external.some((e) => e.host === host && e.kind === kind)) external.push({ host, kind });
+  };
   // audit() only calls this when index.html exists
   const p = site.pages.get(F)!;
 
@@ -56,12 +65,10 @@ export function checkHome(site: Site, report: Report): Set<string> {
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
 
   for (const l of p.links) {
-    const host = l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href!)?.host : undefined;
-    if (host) external.add(host);
+    add(l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href!)?.host : undefined, "style");
   }
   for (const s of p.scripts) {
-    const host = /^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src!)?.host : undefined;
-    if (host) external.add(host);
+    add(/^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src!)?.host : undefined, "script");
   }
 
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
