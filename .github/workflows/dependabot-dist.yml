@@ -71,8 +71,11 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          # each read on its own: if one fails, the step stops (bash -e) before any retitle,
+          # instead of a failed read passing for "dist/ didn't change"
           title=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq .title)
-          if gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path' | grep -q '^dist/'; then
+          files=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path')
+          if grep -q '^dist/' <<< "$files"; then
             new=${title/#chore(deps-dev): /fix(deps): }
           else
             new=${title/#fix(deps): /chore(deps-dev): }
