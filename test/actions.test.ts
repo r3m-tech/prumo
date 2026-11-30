@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { EOL, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as actions from "../src/actions.js";
@@ -77,38 +77,39 @@ describe("setOutput", () => {
     actions.setOutput("failures", 2);
     actions.setOutput("note", "two\nlines");
     const text = readFileSync(process.env.GITHUB_OUTPUT, "utf8");
-    expect(text).toMatch(/^failures<<(ghadelimiter_[0-9a-f-]+)\n2\n\1\nnote<<(ghadelimiter_[0-9a-f-]+)\ntwo\nlines\n\2\n$/);
+    expect(text.split(EOL).join("\n")).toMatch(/^failures<<(ghadelimiter_[0-9a-f-]+)\n2\n\1\nnote<<(ghadelimiter_[0-9a-f-]+)\ntwo\nlines\n\2\n$/);
   });
 
-  it("fails clearly outside GitHub Actions", () => {
+  it("skips the output with a note when GITHUB_OUTPUT is missing, without failing", () => {
     delete process.env.GITHUB_OUTPUT;
-    expect(() => actions.setOutput("failures", 0)).toThrow(/GITHUB_OUTPUT is not set/);
+    expect(() => actions.setOutput("failures", 0)).not.toThrow();
+    expect(written).toEqual([`output failures=0 not set: GITHUB_OUTPUT is missing${EOL}`]);
   });
 });
 
 describe("info", () => {
   it("writes a line to the log", () => {
     actions.info("0 FAIL");
-    expect(written).toEqual(["0 FAIL\n"]);
+    expect(written).toEqual([`0 FAIL${EOL}`]);
   });
 });
 
 describe("error", () => {
   it("writes an error command with the annotation's title, file and line", () => {
     actions.error("broken reference", { title: "prumo", file: "docs/index.html", startLine: 12 });
-    expect(written).toEqual(["::error title=prumo,file=docs/index.html,line=12::broken reference\n"]);
+    expect(written).toEqual([`::error title=prumo,file=docs/index.html,line=12::broken reference${EOL}`]);
   });
 
   it("escapes the message and the properties", () => {
     actions.error("50% done\r\nnext", { title: "a:b,c", file: "" });
-    expect(written).toEqual(["::error title=a%3Ab%2Cc::50%25 done%0D%0Anext\n"]);
+    expect(written).toEqual([`::error title=a%3Ab%2Cc::50%25 done%0D%0Anext${EOL}`]);
   });
 });
 
 describe("warning", () => {
   it("writes a warning command, without properties when none are given", () => {
     actions.warning("CSP lacks base-uri");
-    expect(written).toEqual(["::warning::CSP lacks base-uri\n"]);
+    expect(written).toEqual([`::warning::CSP lacks base-uri${EOL}`]);
   });
 });
 
@@ -116,7 +117,7 @@ describe("setFailed", () => {
   it("sets exit code 1 and writes an error", () => {
     actions.setFailed("2 check(s) failed");
     expect(process.exitCode).toBe(1);
-    expect(written).toEqual(["::error::2 check(s) failed\n"]);
+    expect(written).toEqual([`::error::2 check(s) failed${EOL}`]);
   });
 });
 
@@ -125,7 +126,7 @@ describe("writeSummary", () => {
     process.env.GITHUB_STEP_SUMMARY = tempFile();
     actions.writeSummary("## Prumo");
     actions.writeSummary("0 FAIL");
-    expect(readFileSync(process.env.GITHUB_STEP_SUMMARY, "utf8")).toBe("## Prumo\n0 FAIL\n");
+    expect(readFileSync(process.env.GITHUB_STEP_SUMMARY, "utf8")).toBe(`## Prumo${EOL}0 FAIL${EOL}`);
   });
 
   it("does nothing outside GitHub Actions", () => {
@@ -135,11 +136,15 @@ describe("writeSummary", () => {
 });
 
 describe("cell", () => {
-  it("shows HTML as text, keeps the columns and the row on one line", () => {
-    expect(actions.cell('add <meta http-equiv="x"> & a|b\r\nnext')).toBe('add &lt;meta http-equiv="x"&gt; &amp; a\\|b next');
+  it("shows HTML as text and keeps the row on one line, whatever the line endings", () => {
+    expect(actions.cell('add <meta http-equiv="x"> & more\r\nnext\rlast\nend')).toBe('add &lt;meta http-equiv="x"&gt; &amp; more next last end');
   });
 
-  it("escapes backslashes, so a \\| in the text can't break the column", () => {
+  it("escapes Markdown punctuation, so links, images, emphasis and code show as text", () => {
+    expect(actions.cell("![x](https://t.example/p.png) a*b_c `code` #1 ~d~")).toBe("\\!\\[x\\]\\(https://t.example/p.png\\) a\\*b\\_c \\`code\\` \\#1 \\~d\\~");
+  });
+
+  it("escapes backslashes and pipes, so a \\| in the text can't break the column", () => {
     expect(actions.cell("a\\|b")).toBe("a\\\\\\|b");
   });
 });

@@ -26,10 +26,17 @@ export function getMultilineInput(name: string): string[] {
   return getInput(name).split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-/** Appends `name=value` to GITHUB_OUTPUT, in its heredoc form (the delimiter never occurs in the value). */
+/**
+ * Appends `name=value` to GITHUB_OUTPUT, in its heredoc form (the delimiter never occurs in the
+ * value). Without GITHUB_OUTPUT (outside Actions, or a runner too old for output files) the output
+ * is skipped with a note, so a clean audit doesn't fail for it.
+ */
 export function setOutput(name: string, value: string | number): void {
   const file = process.env.GITHUB_OUTPUT;
-  if (!file) throw new Error("GITHUB_OUTPUT is not set: not running in GitHub Actions");
+  if (!file) {
+    info(`output ${name}=${value} not set: GITHUB_OUTPUT is missing`);
+    return;
+  }
   const delimiter = `ghadelimiter_${randomUUID()}`;
   appendFileSync(file, `${name}<<${delimiter}${EOL}${value}${EOL}${delimiter}${EOL}`);
 }
@@ -67,10 +74,14 @@ export function writeSummary(markdown: string): void {
   if (file) appendFileSync(file, markdown + EOL);
 }
 
-/** A Markdown table cell: text shown as is (no HTML, no column breaks, one line). */
+/**
+ * A Markdown table cell that shows the text as is: Markdown punctuation is backslash-escaped (no
+ * links, images, emphasis or code spans), HTML is shown as text, and the row stays one line.
+ */
 export function cell(text: string): string {
-  // backslashes first, so the one added before | can't be cancelled by one already in the text
-  return text.replace(/\\/g, "\\\\").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return text
+    .replace(/[\\`*_[\]()!#~|<>&]/g, (c) => (c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "&" ? "&amp;" : `\\${c}`))
+    .replace(/\r\n?|\n/g, " ");
 }
 
 function command(name: string, annotation: Annotation, message: string): void {

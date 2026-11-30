@@ -9168,7 +9168,10 @@ function getMultilineInput(name) {
 }
 function setOutput(name, value2) {
   const file = process.env.GITHUB_OUTPUT;
-  if (!file) throw new Error("GITHUB_OUTPUT is not set: not running in GitHub Actions");
+  if (!file) {
+    info(`output ${name}=${value2} not set: GITHUB_OUTPUT is missing`);
+    return;
+  }
   const delimiter = `ghadelimiter_${randomUUID()}`;
   appendFileSync(file, `${name}<<${delimiter}${EOL}${value2}${EOL}${delimiter}${EOL}`);
 }
@@ -9190,7 +9193,7 @@ function writeSummary(markdown) {
   if (file) appendFileSync(file, markdown + EOL);
 }
 function cell(text) {
-  return text.replace(/\\/g, "\\\\").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return text.replace(/[\\`*_[\]()!#~|<>&]/g, (c) => c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "&" ? "&amp;" : `\\${c}`).replace(/\r\n?|\n/g, " ");
 }
 function command(name, annotation, message) {
   const props = Object.entries({ title: annotation.title, file: annotation.file, line: annotation.startLine }).filter(([, value2]) => value2 !== void 0 && value2 !== "").map(([key, value2]) => `${key}=${escapeProperty(String(value2))}`).join(",");
@@ -9232,9 +9235,10 @@ var Report = class {
     return this.results.filter((r) => r.level === level).length;
   }
   format() {
+    const oneLine = (text) => text.replace(/[\r\n]+/g, " ");
     const lines = this.results.map((r) => {
-      const where = r.file ? ` (${r.file}${r.line ? `:${r.line}` : ""})` : "";
-      return `${r.level.padEnd(4)}  ${r.message}${where}`;
+      const where = r.file ? ` (${oneLine(r.file)}${r.line ? `:${r.line}` : ""})` : "";
+      return `${r.level.padEnd(4)}  ${oneLine(r.message)}${where}`;
     });
     const infos = this.count("INFO");
     lines.push(

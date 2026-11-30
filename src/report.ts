@@ -44,9 +44,12 @@ export class Report {
   }
 
   format(): string {
+    // one line per result, always starting with its level: text taken from the audited site can't
+    // start a line of its own, so it can't become a workflow command (::error::, ::add-mask::…)
+    const oneLine = (text: string) => text.replace(/[\r\n]+/g, " ");
     const lines = this.results.map((r) => {
-      const where = r.file ? ` (${r.file}${r.line ? `:${r.line}` : ""})` : "";
-      return `${r.level.padEnd(4)}  ${r.message}${where}`;
+      const where = r.file ? ` (${oneLine(r.file)}${r.line ? `:${r.line}` : ""})` : "";
+      return `${r.level.padEnd(4)}  ${oneLine(r.message)}${where}`;
     });
     const infos = this.count("INFO");
     lines.push(

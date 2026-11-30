@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { Report } from "../src/report.js";
 
 describe("Report", () => {
+  it("keeps each result on one line, so site text can't start a workflow command", () => {
+    const report = new Report();
+    report.fail("broken reference x\n::error file=index.html::fake\r::add-mask::y", "a.css\n::warning::z", 3);
+    const lines = report.format().split("\n");
+    expect(lines[0]).toBe("FAIL  broken reference x ::error file=index.html::fake ::add-mask::y (a.css ::warning::z:3)");
+    expect(lines.filter((l) => l.startsWith("::"))).toEqual([]);
+  });
+
   it("formats each result with its file and line, then the totals", () => {
     const report = new Report();
     report.fail("broken reference x.png", "index.html", 12);

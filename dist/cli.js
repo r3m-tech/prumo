@@ -9180,9 +9180,10 @@ var Report = class {
     return this.results.filter((r) => r.level === level).length;
   }
   format() {
+    const oneLine = (text) => text.replace(/[\r\n]+/g, " ");
     const lines = this.results.map((r) => {
-      const where = r.file ? ` (${r.file}${r.line ? `:${r.line}` : ""})` : "";
-      return `${r.level.padEnd(4)}  ${r.message}${where}`;
+      const where = r.file ? ` (${oneLine(r.file)}${r.line ? `:${r.line}` : ""})` : "";
+      return `${r.level.padEnd(4)}  ${oneLine(r.message)}${where}`;
     });
     const infos = this.count("INFO");
     lines.push(
