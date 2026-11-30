@@ -1,4 +1,5 @@
 import path from "node:path";
+import { allowsHost } from "../csp.js";
 import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { imageDims } from "../images.js";
@@ -78,7 +79,7 @@ export function checkHeaders(site: Site, report: Report, external: Set<string>):
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
     for (const host of external) {
-      if (!csp.includes(host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
+      if (!allowsHost(csp, host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
     }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
@@ -151,13 +152,17 @@ export function checkTextFiles(site: Site, report: Report): void {
   if (site.has(A)) {
     const a = site.read(A);
     if (a.includes("{{") || /["']CF_[A-Z_]*TOKEN|TOKEN}}/.test(a)) report.fail("analytics.js still has a placeholder token", A);
-    if (a.includes("googletagmanager.com")) {
+    // the loader's URL, not any mention of the domain (a comment, a lookalike host)
+    if (/(?:https:)?\/\/www\.googletagmanager\.com\//.test(a)) {
       // GA4 sets cookies: LGPD needs consent before loading it.
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
-      if (site.host === "cloudflare-pages" && site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
-        report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+      if (site.host === "cloudflare-pages" && site.has("_headers")) {
+        const csp = /Content-Security-Policy:\s*(.+)/.exec(site.read("_headers"))?.[1] ?? "";
+        if (!allowsHost(csp, "www.googletagmanager.com", "script-src")) {
+          report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+        }
       }
     }
     if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);

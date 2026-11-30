@@ -542,6 +542,19 @@ describe("config and text files", () => {
     await expectMessage(dir, "FAIL", /CSP in _headers doesn't allow www\.googletagmanager\.com/);
   });
 
+  it("doesn't take a lookalike host in the CSP for GA4", async () => {
+    const dir = site((e) => e.replace("_headers", " https://www.googletagmanager.com", " https://evilgoogletagmanager.com"));
+    await expectMessage(dir, "FAIL", /CSP in _headers doesn't allow www\.googletagmanager\.com/);
+  });
+
+  it("runs the GA4 checks only when analytics.js loads it, not when it just names the domain", async () => {
+    const A = "assets/js/analytics.js";
+    const dir = site((e) => e
+      .replace(A, "https://www.googletagmanager.com/gtag/js?id=G-TEST", "/assets/js/local.js // not googletagmanager.com")
+      .replace("_headers", " https://www.googletagmanager.com", ""));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/Google Analytics/));
+  });
+
   it("checks the web manifest", async () => {
     const M = "assets/images/icons/manifest.webmanifest";
     await expectMessage(site((e) => e.write(M, "{ not json")), "FAIL", /manifest doesn't parse/);
@@ -695,6 +708,13 @@ describe("pages with unusual markup", () => {
     await expectMessage(page("</head>", '<link rel="stylesheet"></head>'), "FAIL", /page styles in assets\/css\/ — linked: assets\/css\/site\.css, $/);
     const none = page(/\s*<link rel="stylesheet" href="assets\/css\/site\.css">/, "");
     await expectMessage(none, "FAIL", /page styles in assets\/css\/ — linked: none/);
+  });
+
+  it("doesn't take a lookalike host in the CSP for an external origin", async () => {
+    const dir = site((e) => e
+      .replace("index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>')
+      .replace("_headers", "script-src 'self'", "script-src 'self' https://evilcdn.example.net"));
+    await expectMessage(dir, "FAIL", /cdn\.example\.net used by index\.html but not in the CSP/);
   });
 
   it("lets external origins that are already in the CSP through", async () => {

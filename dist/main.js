@@ -37716,6 +37716,37 @@ function fromCodePoint2(code, entity) {
 
 // src/checks/config.ts
 import path3 from "node:path";
+
+// src/csp.ts
+function directives(csp) {
+  const out = /* @__PURE__ */ new Map();
+  for (const part of csp.split(";")) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), sources);
+  }
+  return out;
+}
+function allowsHost(csp, host, directive) {
+  const all = directives(csp);
+  const lists = directive ? [all.get(directive) ?? all.get("default-src") ?? []] : [...all.values()];
+  return lists.some((sources) => sources.some((source) => sourceAllows(source, host.toLowerCase())));
+}
+function sourceAllows(source, host) {
+  const s = source.toLowerCase();
+  if (s.startsWith("'")) return false;
+  if (s === "*" || s === "https:" || s === "http:") return true;
+  const name = sourceHost(s);
+  if (name.startsWith("*.")) return host.endsWith(name.slice(1));
+  return host === name;
+}
+function sourceHost(source) {
+  const scheme = source.indexOf("://");
+  const rest = scheme >= 0 ? source.slice(scheme + 3) : source;
+  const end = [rest.indexOf(":"), rest.indexOf("/")].filter((i) => i >= 0);
+  return end.length ? rest.slice(0, Math.min(...end)) : rest;
+}
+
+// src/checks/config.ts
 var REQUIRED = [
   "index.html",
   "404.html",
@@ -37789,7 +37820,7 @@ function checkHeaders(site, report, external) {
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
     for (const host of external) {
-      if (!csp.includes(host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
+      if (!allowsHost(csp, host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
     }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
@@ -37858,12 +37889,15 @@ function checkTextFiles(site, report) {
   if (site.has(A)) {
     const a = site.read(A);
     if (a.includes("{{") || /["']CF_[A-Z_]*TOKEN|TOKEN}}/.test(a)) report.fail("analytics.js still has a placeholder token", A);
-    if (a.includes("googletagmanager.com")) {
+    if (/(?:https:)?\/\/www\.googletagmanager\.com\//.test(a)) {
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
-      if (site.host === "cloudflare-pages" && site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
-        report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+      if (site.host === "cloudflare-pages" && site.has("_headers")) {
+        const csp = /Content-Security-Policy:\s*(.+)/.exec(site.read("_headers"))?.[1] ?? "";
+        if (!allowsHost(csp, "www.googletagmanager.com", "script-src")) {
+          report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+        }
       }
     }
     if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);
