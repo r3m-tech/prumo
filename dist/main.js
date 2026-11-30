@@ -37479,7 +37479,10 @@ var META = [
 ];
 function checkHome(site, report) {
   const F = "index.html";
-  const external = /* @__PURE__ */ new Set();
+  const external = [];
+  const add = (host, kind) => {
+    if (host && !external.some((e) => e.host === host && e.kind === kind)) external.push({ host, kind });
+  };
   const p = site.pages.get(F);
   if (/data:image/.test(p.source)) report.fail("base64 data:image in the page (move it to assets/images/)", F);
   const canon = site.canonical;
@@ -37511,12 +37514,10 @@ function checkHome(site, report) {
   const rels = new Set(p.links.flatMap((l) => (l.attrs.rel ?? "").split(/\s+/)));
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
   for (const l of p.links) {
-    const host = l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href)?.host : void 0;
-    if (host) external.add(host);
+    add(l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href)?.host : void 0, "style");
   }
   for (const s of p.scripts) {
-    const host = /^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src)?.host : void 0;
-    if (host) external.add(host);
+    add(/^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src)?.host : void 0, "script");
   }
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
@@ -37716,6 +37717,72 @@ function fromCodePoint2(code, entity) {
 
 // src/checks/config.ts
 import path3 from "node:path";
+
+// src/csp.ts
+var SCRIPT_DIRECTIVES = ["script-src-elem", "script-src", "default-src"];
+var STYLE_DIRECTIVES = ["style-src-elem", "style-src", "default-src"];
+function directives(csp) {
+  const out = /* @__PURE__ */ new Map();
+  for (const part of csp.split(";")) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), sources);
+  }
+  return out;
+}
+function effectiveSources(csp, chain2) {
+  const all = directives(csp);
+  for (const name of chain2) {
+    const sources = all.get(name);
+    if (sources) return sources.map((s) => s.toLowerCase());
+  }
+  return void 0;
+}
+function strictDynamic(csp, chain2) {
+  return effectiveSources(csp, chain2)?.includes("'strict-dynamic'") ?? false;
+}
+function allowsHost(csp, host, chain2, self) {
+  const sources = effectiveSources(csp, chain2);
+  if (!sources) return true;
+  if (sources.includes("'strict-dynamic'")) return false;
+  const name = withoutPort(host.toLowerCase());
+  if (self && name === withoutPort(self.toLowerCase()) && sources.includes("'self'")) return true;
+  return sources.some((source) => sourceAllows(source, name));
+}
+function cspFromHeaders(text) {
+  let path6 = "";
+  let first;
+  for (const line of text.split("\n")) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    if (!/^\s/.test(line)) {
+      path6 = line.trim();
+      continue;
+    }
+    const header = /^\s+content-security-policy:\s*(.+?)\s*$/i.exec(line);
+    if (!header) continue;
+    if (path6 === "/*") return header[1];
+    first ??= header[1];
+  }
+  return first;
+}
+function sourceAllows(source, host) {
+  if (source.startsWith("'")) return false;
+  if (source === "*" || source === "https:" || source === "http:") return true;
+  const name = sourceHost(source);
+  if (name.startsWith("*.")) return host.endsWith(name.slice(1));
+  return host === name;
+}
+function sourceHost(source) {
+  const scheme = source.indexOf("://");
+  const rest = scheme >= 0 ? source.slice(scheme + 3) : source;
+  const end = [rest.indexOf(":"), rest.indexOf("/")].filter((i) => i >= 0);
+  return end.length ? rest.slice(0, Math.min(...end)) : rest;
+}
+function withoutPort(host) {
+  const colon = host.indexOf(":");
+  return colon >= 0 ? host.slice(0, colon) : host;
+}
+
+// src/checks/config.ts
 var REQUIRED = [
   "index.html",
   "404.html",
@@ -37784,12 +37851,17 @@ function checkHeaders(site, report, external) {
   }
   if (!site.has(F)) return;
   const text = site.read(F);
-  const csp = /Content-Security-Policy:\s*(.+)/.exec(text)?.[1];
+  const csp = cspFromHeaders(text);
   if (!csp) report.fail("_headers has no Content-Security-Policy", F);
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
-    for (const host of external) {
-      if (!csp.includes(host)) report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
+    const self = site.origin ? parseUrl(site.origin)?.hostname : void 0;
+    for (const { host, kind } of external) {
+      const chain2 = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
+      if (allowsHost(csp, host, chain2, self)) continue;
+      if (kind === "script" && strictDynamic(csp, chain2)) {
+        report.fail(`external script from ${host} used by index.html: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, F);
+      } else report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
     }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
@@ -37858,12 +37930,17 @@ function checkTextFiles(site, report) {
   if (site.has(A)) {
     const a = site.read(A);
     if (a.includes("{{") || /["']CF_[A-Z_]*TOKEN|TOKEN}}/.test(a)) report.fail("analytics.js still has a placeholder token", A);
-    if (a.includes("googletagmanager.com")) {
+    if (/(?<![\w.-])www\.googletagmanager\.com(?![\w-]|\.[a-z])/i.test(a)) {
       const home = site.pages.get("index.html");
       if (home && !home.ids.has("consent")) report.fail("analytics.js loads Google Analytics but index.html has no consent banner (#consent)", "index.html");
       if (!site.has("privacy/index.html")) report.fail("analytics.js loads Google Analytics but there is no privacy page (privacy/index.html)", A);
-      if (site.host === "cloudflare-pages" && site.has("_headers") && !site.read("_headers").includes("googletagmanager.com")) {
-        report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+      if (site.host === "cloudflare-pages" && site.has("_headers")) {
+        const csp = cspFromHeaders(site.read("_headers")) ?? "";
+        if (strictDynamic(csp, SCRIPT_DIRECTIVES)) {
+          report.info("the CSP uses 'strict-dynamic': GA4 loads if analytics.js is trusted (nonce or hash), not by host", "_headers");
+        } else if (!allowsHost(csp, "www.googletagmanager.com", SCRIPT_DIRECTIVES)) {
+          report.fail("analytics.js loads Google Analytics but the CSP in _headers doesn't allow www.googletagmanager.com", "_headers");
+        }
       }
     }
     if (canon && !a.includes(new URL(canon).host)) report.warn("analytics.js hostname check doesn't match the canonical host", A);
