@@ -4,6 +4,11 @@
 # publishes the GitHub release with the same notes, and moves the major tag (v1) to it, which is
 # what `uses: r3m-tech/prumo@v1` follows.
 #
+# Each release also gets its npm package (prumo-X.Y.Z.tgz) attached with a Sigstore-signed build
+# provenance attestation (.sigstore.json bundle, .intoto.jsonl envelope; verify with
+# `gh attestation verify prumo-X.Y.Z.tgz --repo r3m-tech/prumo`), and is published to npm through
+# trusted publishing (OIDC, no npm token stored) once the repository variable NPM_PUBLISH is "true".
+#
 # Runs as the r3m-tech-release GitHub App: the v* tags are protected (ruleset "Release tags"; the
 # App is on its bypass list), and PRs opened by the App, unlike GITHUB_TOKEN's, trigger CI.
 name: Release
@@ -12,6 +17,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Retry the packaging, attestation and npm publish of an existing release (e.g. v1.2.0) whose run failed after the release was created"
+        required: false
+        type: string
 
 concurrency:
   group: release
@@ -22,6 +32,10 @@ permissions: {}
 jobs:
   release-please:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing of the attestation, and npm trusted publishing
+      attestations: write
     steps:
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -39,9 +53,31 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      - if: ${{ steps.release.outputs.release_created }}
+      # The release to package: the one just created, or an existing one given to retry its packaging
+      # and publishing (workflow_dispatch input `tag`), e.g. when npm was down during the release run.
+      - id: target
+        if: ${{ steps.release.outputs.release_created || inputs.tag != '' }}
+        env:
+          CREATED: ${{ steps.release.outputs.release_created }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RETRY_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          if [ "$CREATED" = "true" ]; then
+            tag="$RELEASE_TAG"; sha="$RELEASE_SHA"
+          else
+            [[ "$RETRY_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like v1.2.3"; exit 1; }
+            gh release view "$RETRY_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
+            tag="$RETRY_TAG"; sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RETRY_TAG" --jq .sha)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - if: ${{ steps.target.outputs.tag }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.target.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -58,3 +94,49 @@ jobs:
           git tag -fa "$MAJOR" -m "$MAJOR → $TAG" "$SHA"
           # the App token only for this push, never saved in .git/config
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$MAJOR"
+
+      # Node and the npm bundled with it come from setup-node (pinned by SHA): nothing is fetched
+      # from the npm registry at release time.
+      - if: ${{ steps.target.outputs.tag }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          # never restore a cache in a release: a poisoned one could end up in the published package
+          package-manager-cache: false
+
+      # dist/ is committed and self-contained, so the package is packed as it is, no build or scripts
+      - name: Pack the npm package
+        id: pack
+        if: ${{ steps.target.outputs.tag }}
+        run: echo "file=$(npm pack --ignore-scripts --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Attest its build provenance
+        id: attest
+        if: ${{ steps.target.outputs.tag }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.file }}
+
+      - name: Attach the package, its signature and provenance to the release
+        if: ${{ steps.target.outputs.tag }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.target.outputs.tag }}
+          FILE: ${{ steps.pack.outputs.file }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "$FILE.sigstore.json"
+          jq -c '.dsseEnvelope' "$BUNDLE" > "$FILE.intoto.jsonl"
+          # --clobber: a retry replaces what a failed run left behind
+          gh release upload "$TAG" "$FILE" "$FILE.sigstore.json" "$FILE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"
+
+      # Trusted publishing (npm >= 11.5.1): npm checks this workflow's OIDC identity against the
+      # package settings, and --provenance links the published version to this commit and run.
+      - name: Publish to npm
+        if: ${{ steps.target.outputs.tag && vars.NPM_PUBLISH == 'true' }}
+        env:
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          npm_version=$(npm --version)
+          printf '%s\n%s\n' 11.5.1 "$npm_version" | sort -V -C || { echo "::error::npm $npm_version is too old for trusted publishing (needs 11.5.1)"; exit 1; }
+          npm publish "$FILE" --provenance --access public
