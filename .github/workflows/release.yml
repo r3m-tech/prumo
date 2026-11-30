@@ -4,6 +4,11 @@
 # publishes the GitHub release with the same notes, and moves the major tag (v1) to it, which is
 # what `uses: r3m-tech/prumo@v1` follows.
 #
+# Each release also gets its npm package (prumo-X.Y.Z.tgz) attached with a Sigstore-signed build
+# provenance attestation (.sigstore.json bundle, .intoto.jsonl envelope; verify with
+# `gh attestation verify prumo-X.Y.Z.tgz --repo r3m-tech/prumo`), and is published to npm through
+# trusted publishing (OIDC, no npm token stored) once the repository variable NPM_PUBLISH is "true".
+#
 # Runs as the r3m-tech-release GitHub App: the v* tags are protected (ruleset "Release tags"; the
 # App is on its bypass list), and PRs opened by the App, unlike GITHUB_TOKEN's, trigger CI.
 name: Release
@@ -22,6 +27,10 @@ permissions: {}
 jobs:
   release-please:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing of the attestation, and npm trusted publishing
+      attestations: write
     steps:
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -42,6 +51,7 @@ jobs:
       - if: ${{ steps.release.outputs.release_created }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.release.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -58,3 +68,43 @@ jobs:
           git tag -fa "$MAJOR" -m "$MAJOR → $TAG" "$SHA"
           # the App token only for this push, never saved in .git/config
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$MAJOR"
+
+      - if: ${{ steps.release.outputs.release_created }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          # never restore a cache in a release: a poisoned one could end up in the published package
+          package-manager-cache: false
+
+      # dist/ is committed and self-contained, so the package is packed as it is, no build or scripts
+      - name: Pack the npm package
+        id: pack
+        if: ${{ steps.release.outputs.release_created }}
+        run: echo "file=$(npm pack --ignore-scripts --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Attest its build provenance
+        id: attest
+        if: ${{ steps.release.outputs.release_created }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.file }}
+
+      - name: Attach the package, its signature and provenance to the release
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          FILE: ${{ steps.pack.outputs.file }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "$FILE.sigstore.json"
+          jq -c '.dsseEnvelope' "$BUNDLE" > "$FILE.intoto.jsonl"
+          gh release upload "$TAG" "$FILE" "$FILE.sigstore.json" "$FILE.intoto.jsonl" --repo "$GITHUB_REPOSITORY"
+
+      # Trusted publishing: npm checks this workflow's OIDC identity against the package settings,
+      # and --provenance links the published version to this commit and run.
+      - name: Publish to npm
+        if: ${{ steps.release.outputs.release_created && vars.NPM_PUBLISH == 'true' }}
+        env:
+          FILE: ${{ steps.pack.outputs.file }}
+        run: npx --yes npm@12.2.3 publish "$FILE" --provenance --access public

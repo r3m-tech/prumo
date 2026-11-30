@@ -1,8 +1,27 @@
 {
   "name": "prumo",
   "version": "1.1.5",
-  "private": true,
-  "description": "GitHub Action that checks a static site's docs/ folder against the static-site standard.",
+  "description": "Checks a static site folder as a whole: references and unused files, sitemap, SEO, JSON-LD, the CSP against the pages, web manifest and HTML. GitHub Action and CLI.",
+  "keywords": [
+    "static-site",
+    "linter",
+    "seo",
+    "accessibility",
+    "json-ld",
+    "content-security-policy",
+    "html-validation",
+    "github-pages",
+    "cloudflare-pages",
+    "github-action"
+  ],
+  "homepage": "https://github.com/r3m-tech/prumo#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/r3m-tech/prumo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/r3m-tech/prumo/issues"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -11,6 +30,9 @@
   "bin": {
     "prumo": "dist/cli.js"
   },
+  "files": [
+    "dist/"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
