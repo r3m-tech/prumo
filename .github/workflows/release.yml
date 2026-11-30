@@ -4,9 +4,9 @@
 # publishes the GitHub release with the same notes, and moves the major tag (v1) to it, which is
 # what `uses: r3m-tech/prumo@v1` follows.
 #
-# Each release also gets its npm package (prumo-X.Y.Z.tgz) attached with a Sigstore-signed build
+# Each release also gets its npm package (@r3m-tech/prumo, r3m-tech-prumo-X.Y.Z.tgz) attached with a Sigstore-signed build
 # provenance attestation (.sigstore.json bundle, .intoto.jsonl envelope; verify with
-# `gh attestation verify prumo-X.Y.Z.tgz --repo r3m-tech/prumo`), and is published to npm through
+# `gh attestation verify r3m-tech-prumo-X.Y.Z.tgz --repo r3m-tech/prumo`), and is published to npm through
 # trusted publishing (OIDC, no npm token stored) once the repository variable NPM_PUBLISH is "true".
 #
 # Runs as the r3m-tech-release GitHub App: the v* tags are protected (ruleset "Release tags"; the
