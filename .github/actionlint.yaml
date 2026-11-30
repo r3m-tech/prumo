@@ -1,0 +1,7 @@
+# actionlint 1.7.12 doesn't know GitHub's self-repository syntax (`uses: $/…`, July 2026) yet and
+# reports it as a malformed action reference: https://github.com/rhysd/actionlint/issues/711
+# Ignored only for that message, only in ci.yml; drop this once actionlint supports it.
+paths:
+  .github/workflows/ci.yml:
+    ignore:
+      - 'specifying action "\$/" in invalid format because ref is missing'
