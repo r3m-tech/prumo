@@ -2,6 +2,18 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.2.0](https://github.com/r3m-tech/prumo/compare/v1.1.5...v1.2.0) (2026-11-30)
+
+
+### Features
+
+* npm package with signed build provenance on every release ([#20](https://github.com/r3m-tech/prumo/issues/20)) ([c5d567c](https://github.com/r3m-tech/prumo/commit/c5d567c9f2a46b73ca67fae90a5f5c333b12a59e))
+
+
+### Documentation
+
+* OpenSSF Best Practices badge (passing) ([#18](https://github.com/r3m-tech/prumo/issues/18)) ([89ae347](https://github.com/r3m-tech/prumo/commit/89ae3475bc63b4f46e23530a31979b7e1f51ede2))
+
 ## [1.1.5](https://github.com/r3m-tech/prumo/compare/v1.1.4...v1.1.5) (2026-11-29)
 
 
