@@ -2,6 +2,17 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.2.5](https://github.com/r3m-tech/prumo/compare/v1.2.4...v1.2.5) (2026-11-30)
+
+
+### Bug Fixes
+
+* compare CSP hosts exactly, not as substrings ([#30](https://github.com/r3m-tech/prumo/issues/30)) ([c8538b1](https://github.com/r3m-tech/prumo/commit/c8538b197513765e7316b0fe6dd7b28ba40bf382))
+* drop dead code from the bundle (undici, prompts) ([51f83f1](https://github.com/r3m-tech/prumo/commit/51f83f166c03519830e187c8c6f884d9249a822e))
+* keep each report line on one line, so text from the audited site can't become a workflow command ([51f83f1](https://github.com/r3m-tech/prumo/commit/51f83f166c03519830e187c8c6f884d9249a822e))
+* show the job summary's table cells as text (Markdown and HTML escaped) ([51f83f1](https://github.com/r3m-tech/prumo/commit/51f83f166c03519830e187c8c6f884d9249a822e))
+* skip the action outputs with a note when GITHUB_OUTPUT is missing, instead of failing ([51f83f1](https://github.com/r3m-tech/prumo/commit/51f83f166c03519830e187c8c6f884d9249a822e))
+
 ## [1.2.4](https://github.com/r3m-tech/prumo/compare/v1.2.3...v1.2.4) (2026-11-30)
 
 
