@@ -1,5 +1,6 @@
 # Prumo
 
+[![npm](https://img.shields.io/npm/v/@r3m-tech/prumo)](https://www.npmjs.com/package/@r3m-tech/prumo)
 [![CI](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml/badge.svg)](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/r3m-tech/prumo/graph/badge.svg)](https://codecov.io/gh/r3m-tech/prumo)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/r3m-tech/prumo/badge)](https://scorecard.dev/viewer/?uri=github.com/r3m-tech/prumo)
