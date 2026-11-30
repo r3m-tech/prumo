@@ -2,6 +2,13 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.2.1](https://github.com/r3m-tech/prumo/compare/v1.2.0...v1.2.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* publish to npm as @r3m-tech/prumo ([#21](https://github.com/r3m-tech/prumo/issues/21)) ([df4c14b](https://github.com/r3m-tech/prumo/commit/df4c14bd3aee4b2c06ace2bd528581878f2734fd))
+
 ## [1.2.0](https://github.com/r3m-tech/prumo/compare/v1.1.5...v1.2.0) (2026-11-30)
 
 
