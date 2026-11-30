@@ -69,7 +69,8 @@ export function writeSummary(markdown: string): void {
 
 /** A Markdown table cell: text shown as is (no HTML, no column breaks, one line). */
 export function cell(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  // backslashes first, so the one added before | can't be cancelled by one already in the text
+  return text.replace(/\\/g, "\\\\").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 
 function command(name: string, annotation: Annotation, message: string): void {

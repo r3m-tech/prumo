@@ -9190,7 +9190,7 @@ function writeSummary(markdown) {
   if (file) appendFileSync(file, markdown + EOL);
 }
 function cell(text) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  return text.replace(/\\/g, "\\\\").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 function command(name, annotation, message) {
   const props = Object.entries({ title: annotation.title, file: annotation.file, line: annotation.startLine }).filter(([, value2]) => value2 !== void 0 && value2 !== "").map(([key, value2]) => `${key}=${escapeProperty(String(value2))}`).join(",");

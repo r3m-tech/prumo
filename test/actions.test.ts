@@ -138,4 +138,8 @@ describe("cell", () => {
   it("shows HTML as text, keeps the columns and the row on one line", () => {
     expect(actions.cell('add <meta http-equiv="x"> & a|b\r\nnext')).toBe('add &lt;meta http-equiv="x"&gt; &amp; a\\|b next');
   });
+
+  it("escapes backslashes, so a \\| in the text can't break the column", () => {
+    expect(actions.cell("a\\|b")).toBe("a\\\\\\|b");
+  });
 });
