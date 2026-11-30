@@ -1,5 +1,5 @@
 name: Prumo — static site check
-description: "Checks a static site folder: references, sitemap, SEO, JSON-LD, security headers, web manifest and HTML."
+description: "Checks a static site folder as a whole: references, unused files, sitemap, SEO, JSON-LD, CSP and headers, manifest, HTML."
 author: R3M Tech
 branding:
   icon: check-square
