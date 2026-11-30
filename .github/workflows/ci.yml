@@ -49,7 +49,9 @@ jobs:
           npm run build
           git diff --exit-code dist/ || { echo "::error::dist/ is stale: run npm run build and commit it"; exit 1; }
 
-  # Runs the action as users do, from this checkout, on the fixture site.
+  # Runs the action as users do, from this commit, on the fixture site. `$/` (self-repository
+  # syntax) loads the action from the running commit, not from the workspace, so no earlier step
+  # can swap it; the checkout is only for the fixture files.
   action:
     runs-on: ubuntu-24.04
     steps:
@@ -57,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - id: check
-        uses: ./
+        uses: $/
         with:
           path: test/fixtures/good/docs
           creator: https://www.maker.example/#org

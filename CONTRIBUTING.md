@@ -26,7 +26,9 @@ node dist/cli.js path/to/docs   # run it on a site
 - **`dist/` is committed**: the action runs it directly. Run `npm run build` and commit it; CI
   fails when it doesn't match the source.
 - **Workflows** are checked by actionlint and zizmor; every action is pinned to a commit SHA
-  with its version in a comment.
+  with its version in a comment. The one exception is Prumo itself in CI's `action` job:
+  `uses: $/` (self-repository syntax) runs the action from the commit under test, which is
+  as fixed as a SHA, so don't change it back to `./` or pin it.
 
 ## Releases
 
