@@ -69,7 +69,7 @@ Inline code fails when a CSP applies (`_headers` on Cloudflare Pages, or a `<met
 From npm (Node 24):
 
 ```sh
-npx prumo path/to/docs [--host github-pages] [--creator ID] [--ignore-unused GLOB]
+npx @r3m-tech/prumo path/to/docs [--host github-pages] [--creator ID] [--ignore-unused GLOB]
 ```
 
 Or from a checkout:
@@ -83,8 +83,8 @@ node dist/cli.js path/to/docs [--creator ID] [--ignore-unused GLOB]
 Every release attaches the npm package with a signed build provenance attestation. Check that a package was built by this repository's release workflow:
 
 ```sh
-gh attestation verify prumo-1.2.0.tgz --repo r3m-tech/prumo
-npm audit signatures   # for an installed prumo, once published with --provenance
+gh attestation verify r3m-tech-prumo-X.Y.Z.tgz --repo r3m-tech/prumo
+npm audit signatures   # in a project with @r3m-tech/prumo installed
 ```
 
 ## Development
