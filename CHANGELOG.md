@@ -2,6 +2,13 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.2.4](https://github.com/r3m-tech/prumo/compare/v1.2.3...v1.2.4) (2026-11-30)
+
+
+### Documentation
+
+* action and README describe what Prumo checks today ([#28](https://github.com/r3m-tech/prumo/issues/28)) ([e1ff680](https://github.com/r3m-tech/prumo/commit/e1ff6805526f35311e9e15d6518d40c5d9bf8ec7))
+
 ## [1.2.3](https://github.com/r3m-tech/prumo/compare/v1.2.2...v1.2.3) (2026-11-30)
 
 
