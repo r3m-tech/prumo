@@ -36,12 +36,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "esbuild src/main.ts src/cli.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --legal-comments=external --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "build": "esbuild src/main.ts src/cli.ts --bundle --platform=node --target=node24 --format=esm --outdir=dist --alias:prompts=./build/empty.js --legal-comments=external --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
     "all": "npm run typecheck && npm test && npm run build",
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@actions/core": "3.0.1",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
