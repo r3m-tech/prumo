@@ -1,12 +1,12 @@
 # Prumo
 
+[![npm](https://img.shields.io/npm/v/@r3m-tech/prumo)](https://www.npmjs.com/package/@r3m-tech/prumo)
 [![CI](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml/badge.svg)](https://github.com/r3m-tech/prumo/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/r3m-tech/prumo/graph/badge.svg)](https://codecov.io/gh/r3m-tech/prumo)
 [![Release](https://github.com/r3m-tech/prumo/actions/workflows/release.yml/badge.svg)](https://github.com/r3m-tech/prumo/actions/workflows/release.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/r3m-tech/prumo/badge)](https://scorecard.dev/viewer/?uri=github.com/r3m-tech/prumo)
-[![npm](https://img.shields.io/npm/v/@r3m-tech/prumo)](https://www.npmjs.com/package/@r3m-tech/prumo)
-[![License: MIT](https://img.shields.io/github/license/r3m-tech/prumo)](LICENSE)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17312/badge)](https://www.bestpractices.dev/projects/17312)
+[![License: MIT](https://img.shields.io/github/license/r3m-tech/prumo)](LICENSE)
 
 Static site check. *Prumo* is Portuguese for a plumb line, the tool that tells whether a wall is straight. It checks a static site, published from a `docs/` folder, against one shared standard: references and unused files, sitemap, SEO and JSON-LD, accessibility basics, the Content Security Policy (on every page, inline code must be allowed by the page's CSP; on Cloudflare Pages, also the security headers in `_headers` and the home page's external origins), web manifest and valid HTML. It runs as a GitHub Action or from npm (`npx @r3m-tech/prumo`), and reads the files only; nothing is fetched from the live site.
 
