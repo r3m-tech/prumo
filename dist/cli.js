@@ -21734,7 +21734,7 @@ function bindAutofix(text, fix) {
 }
 function getBoundSourceText(fix) {
   const boundFix = fix;
-  return boundFix[autofixSymbol] ?? "";
+  return boundFix[autofixSymbol];
 }
 function isWhitespace3(char) {
   return [" ", "	"].includes(char);
@@ -23992,6 +23992,8 @@ var Compound = class {
         return createAttributeCondition(pattern.slice(1, -1));
       case ":":
         return createPseudoClassCondition(pattern.slice(1), this.selector);
+      /* istanbul ignore next: fallback solution, splitCompound() only yields
+       * delimiter-prefixed conditions, so this branch is unreachable */
       default:
         throw new Error(`Failed to create selector condition for "${pattern}"`);
     }
@@ -25673,15 +25675,17 @@ function findTextNodes(node, options) {
   for (const child of node.childNodes) {
     if (isTextNode(child)) {
       text.push(child);
-    } else if (isElementNode(child)) {
-      if (isHTMLHidden(child, true).bySelf) {
-        continue;
-      }
-      if (accessible && isAriaHidden(child, true).bySelf) {
-        continue;
-      }
-      text.push(...findTextNodes(child, options));
     }
+    if (!isElementNode(child)) {
+      continue;
+    }
+    if (isHTMLHidden(child, true).bySelf) {
+      continue;
+    }
+    if (accessible && isAriaHidden(child, true).bySelf) {
+      continue;
+    }
+    text.push(...findTextNodes(child, options));
   }
   return text;
 }
@@ -32063,11 +32067,14 @@ var NoMultipleMain = class extends Rule {
       const { document } = event;
       const main = document.querySelectorAll("main").filter((cur) => !cur.hasAttribute("hidden"));
       const first = main.shift();
+      if (!first) {
+        return;
+      }
       for (const elem of main) {
         this.report({
           node: elem,
           message: "Multiple <main> elements present in document",
-          related: [{ kind: "element", node: first ?? null }]
+          related: [{ kind: "element", node: first }]
         });
       }
     });
@@ -32557,7 +32564,7 @@ var NoUnknownElements = class extends Rule {
   setup() {
     this.on("tag:start", (event) => {
       const node = event.target;
-      if (node.meta) {
+      if (node.meta || isForeign(node)) {
         return;
       }
       if (this.isKeywordIgnored(node.tagName, keywordPatternMatcher)) {
@@ -33322,7 +33329,8 @@ var TelNonBreaking = class extends Rule {
     for (const child of node.childNodes) {
       if (isTextNode(child)) {
         this.detectDisallowed(anchor, child);
-      } else if (isElementNode(child)) {
+      }
+      if (isElementNode(child)) {
         this.walk(anchor, child);
       }
     }
