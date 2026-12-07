@@ -11903,6 +11903,7 @@ function findBox(view, boxName, startOffset) {
 // node_modules/image-size/dist/esm/types/heif.js
 var brandMap = {
   avif: "avif",
+  avis: "avif",
   mif1: "heif",
   msf1: "heif",
   heic: "heic",
@@ -11911,6 +11912,23 @@ var brandMap = {
   hevx: "heic"
 };
 var BRAND_CODES = new Map(Object.keys(brandMap).map((brand) => [fourCC(brand), brand]));
+var applyClap = (view, clapBox, maxWidth, maxHeight) => {
+  if (clapBox.size < 40)
+    return void 0;
+  const widthN = view.u32be(clapBox.offset + 8);
+  const widthD = view.u32be(clapBox.offset + 12);
+  const heightN = view.u32be(clapBox.offset + 16);
+  const heightD = view.u32be(clapBox.offset + 20);
+  if (widthD === 0 || heightD === 0)
+    return void 0;
+  const width = Math.round(widthN / widthD);
+  const height = Math.round(heightN / heightD);
+  if (width <= 0 || height <= 0)
+    return void 0;
+  if (width > maxWidth || height > maxHeight)
+    return void 0;
+  return { width, height };
+};
 var toOrientation = (irot, imir) => {
   const rotation = irot ?? 0;
   if (imir === void 0) {
@@ -11931,20 +11949,19 @@ var findAssociated = (associations, byIndex) => {
   }
   return void 0;
 };
-var readPrimaryAssociations = (view, metaBox, iprpBox, ipcoBox) => {
+var readItemAssociations = (view, metaBox, iprpBox, ipcoBox) => {
   if (!metaBox || !iprpBox)
     return void 0;
-  const pitmBox = findBox(view, "pitm", metaBox.offset + 12);
   const ipmaBox = findBox(view, "ipma", ipcoBox.offset + ipcoBox.size);
-  if (!pitmBox || !ipmaBox)
+  if (!ipmaBox)
     return void 0;
   if (ipmaBox.offset + ipmaBox.size > iprpBox.offset + iprpBox.size) {
     return void 0;
   }
-  const itemId = view.u8(pitmBox.offset + 8) === 0 ? view.u16be(pitmBox.offset + 12) : view.u32be(pitmBox.offset + 12);
   const flags = view.u8(ipmaBox.offset + 11);
   const entries = view.u32be(ipmaBox.offset + 12);
   let offset = ipmaBox.offset + 16;
+  const byItem = /* @__PURE__ */ new Map();
   for (let i = 0; i < entries && offset < view.byteLength; i++) {
     if (offset + 2 > view.byteLength)
       return void 0;
@@ -11966,7 +11983,15 @@ var readPrimaryAssociations = (view, metaBox, iprpBox, ipcoBox) => {
         offset += 1;
       }
     }
-    if (id === itemId)
+    byItem.set(id, associations);
+  }
+  return byItem;
+};
+var findAssociationsForProperty = (byItem, propertyIndex) => {
+  if (!byItem)
+    return void 0;
+  for (const associations of byItem.values()) {
+    if (associations.includes(propertyIndex))
       return associations;
   }
   return void 0;
@@ -12003,6 +12028,9 @@ var HEIF = {
     }
     const type2 = BRAND_CODES.get(view.u32be(8));
     const images = [];
+    const rawSizes = [];
+    const ispeIndices = [];
+    const clapByIndex = /* @__PURE__ */ new Map();
     let orientation = 1;
     let offset = ipcoBox.offset + 8;
     const end = ipcoBox.offset + ipcoBox.size;
@@ -12022,16 +12050,19 @@ var HEIF = {
         }
         const rawWidth = view.u32be(offset + 12);
         const rawHeight = view.u32be(offset + 16);
-        let width = rawWidth;
-        const clapBox = clapBoxes.find((clap) => clap.offset >= offset);
-        if (clapBox && clapBox.size >= 16) {
-          const cropRight = view.u32be(clapBox.offset + 12);
-          width = rawWidth - cropRight;
-        }
+        const nextIspeBox = findBox(view, "ispe", offset + size);
+        const clapLimit = Math.min(end, nextIspeBox?.offset ?? end);
+        const clapBox = clapBoxes.find((clap) => clap.offset >= offset + size && clap.offset < clapLimit);
+        const clapped = clapBox ? applyClap(view, clapBox, rawWidth, rawHeight) : void 0;
         orientation = toOrientation(pendingIrot, pendingImir);
-        images.push({ height: rawHeight, width });
+        const raw = { height: rawHeight, width: rawWidth };
+        images.push(clapped ?? raw);
+        rawSizes.push(raw);
+        ispeIndices.push(propertyIndex);
         pendingIrot = void 0;
         pendingImir = void 0;
+      } else if (view.is(offset + 4, "clap")) {
+        clapByIndex.set(propertyIndex, { offset, size });
       } else if (view.is(offset + 4, "irot")) {
         const angle = view.u8(offset + 8) & 3;
         pendingIrot = angle;
@@ -12048,7 +12079,20 @@ var HEIF = {
       propertyIndex++;
       offset += size;
     }
-    const primaryAssociations = readPrimaryAssociations(view, metaBox, iprpBox, ipcoBox);
+    const itemAssociations = readItemAssociations(view, metaBox, iprpBox, ipcoBox);
+    const pitmBox = metaBox && findBox(view, "pitm", metaBox.offset + 12);
+    const primaryItemId = pitmBox ? view.u8(pitmBox.offset + 8) === 0 ? view.u16be(pitmBox.offset + 12) : view.u32be(pitmBox.offset + 12) : void 0;
+    const primaryAssociations = primaryItemId !== void 0 ? itemAssociations?.get(primaryItemId) : void 0;
+    if (itemAssociations) {
+      for (let i = 0; i < images.length; i++) {
+        const associations = findAssociationsForProperty(itemAssociations, ispeIndices[i]);
+        if (!associations)
+          continue;
+        const clapBox = findAssociated(associations, clapByIndex);
+        const raw = rawSizes[i];
+        images[i] = clapBox ? applyClap(view, clapBox, raw.width, raw.height) ?? raw : raw;
+      }
+    }
     if (primaryAssociations) {
       const irot = findAssociated(primaryAssociations, irotByIndex);
       const imir = findAssociated(primaryAssociations, imirByIndex);
@@ -12300,6 +12344,10 @@ function validateExifBlock(view, blockOffset, blockLength) {
 var JPG = {
   validate: (view) => view.u16be(0) === 65496,
   calculate(view) {
+    const firstMarker = view.byteLength >= 10 && view.u8(2) === 255 ? view.u8(3) : void 0;
+    if (firstMarker === 192 || firstMarker === 193 || firstMarker === 194) {
+      return { height: view.u16be(7), width: view.u16be(9) };
+    }
     let offset = 4;
     let orientation;
     let next;
@@ -12457,6 +12505,32 @@ var JXL = {
     if (codestream)
       return JXLStream.calculate(View.from(codestream));
     throw new TypeError("Invalid JXL");
+  }
+};
+
+// node_modules/image-size/dist/esm/types/jxr.js
+var TAG = {
+  WIDTH: 48256,
+  HEIGHT: 48257
+};
+var IFD_ENTRY_SIZE = 12;
+var JXR = {
+  validate: (view) => view.u32be(0) === 1229569025,
+  calculate(view) {
+    const ifdOffset = view.u32le(4);
+    const entryCount = view.u16le(ifdOffset);
+    let width = 0;
+    let height = 0;
+    for (let i = 0; i < entryCount; i++) {
+      const entry = ifdOffset + 2 + i * IFD_ENTRY_SIZE;
+      const tag = view.u16le(entry);
+      if (tag === TAG.WIDTH) {
+        width = view.u32le(entry + 8);
+      } else if (tag === TAG.HEIGHT) {
+        height = view.u32le(entry + 8);
+      }
+    }
+    return { width, height };
   }
 };
 
@@ -12709,9 +12783,29 @@ var SVG = {
 };
 
 // node_modules/image-size/dist/esm/types/tga.js
+var IMAGE_TYPES = /* @__PURE__ */ new Set([1, 2, 3, 9, 10, 11]);
+var COLOR_MAPPED_IMAGE_TYPES = /* @__PURE__ */ new Set([1, 9]);
+var PIXEL_DEPTHS = /* @__PURE__ */ new Set([8, 15, 16, 24, 32]);
+var isValidColorMapType = (colorMapType) => colorMapType <= 1;
+var isValidImageType = (imageType) => IMAGE_TYPES.has(imageType);
+var isColorMapped = (imageType) => COLOR_MAPPED_IMAGE_TYPES.has(imageType);
+var hasMatchingColorMap = (colorMapType, colorMapped) => colorMapped === (colorMapType === 1);
+var hasColorMapSpec = (view) => view.u16le(3) !== 0 || view.u16le(5) !== 0 || view.u8(7) !== 0;
+var isValidPixelDepth = (depth) => PIXEL_DEPTHS.has(depth);
 var TGA = {
   validate(view) {
-    return view.u16le(0) === 0 && view.u16le(4) === 0;
+    const colorMapType = view.u8(1);
+    if (!isValidColorMapType(colorMapType))
+      return false;
+    const imageType = view.u8(2);
+    if (!isValidImageType(imageType))
+      return false;
+    const colorMapped = isColorMapped(imageType);
+    if (!hasMatchingColorMap(colorMapType, colorMapped))
+      return false;
+    if (!colorMapped && hasColorMapSpec(view))
+      return false;
+    return isValidPixelDepth(view.u8(16));
   },
   calculate(view) {
     return {
@@ -12886,6 +12980,7 @@ var typeHandlers = /* @__PURE__ */ new Map([
   ["jpg", JPG],
   ["jxl", JXL],
   ["jxl-stream", JXLStream],
+  ["jxr", JXR],
   ["ktx", KTX],
   ["png", PNG],
   ["pnm", PNM],
@@ -12905,7 +13000,7 @@ var firstBytes = /* @__PURE__ */ new Map([
   [66, ["bmp"]],
   [68, ["dds"]],
   [71, ["gif"]],
-  [73, ["tiff"]],
+  [73, ["tiff", "jxr"]],
   [77, ["tiff"]],
   [80, ["pnm"]],
   [82, ["webp"]],
