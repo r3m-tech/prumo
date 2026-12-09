@@ -83,6 +83,24 @@ npm run build
 node dist/cli.js path/to/docs [--creator ID] [--ignore-unused GLOB]
 ```
 
+### The published site
+
+`prumo live` checks the site as it is served, what only shows after the deploy:
+
+```sh
+npx @r3m-tech/prumo live https://www.example.com/ [--fail-on-warning]
+```
+
+- the home page answers 200 (a redirect is followed and warned about: pass the canonical host);
+- on Cloudflare, the security headers are really sent (CSP, HSTS without `preload`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`); other hosts are only noted (GitHub Pages sends none);
+- production sends no `X-Robots-Tag: noindex`;
+- the host without `www` and `http://` answer a permanent redirect to the same path on the home page's origin;
+- `robots.txt`, `sitemap.xml` and `llms.txt` answer 200;
+- `/.well-known/security.txt` has `Contact` and an `Expires` more than 60 days ahead;
+- an unknown address answers 404.
+
+It makes about a dozen requests and no other changes. Links to other sites are left to a link checker such as lychee.
+
 Every release attaches the npm package with a signed build provenance attestation. Check that a package was built by this repository's release workflow:
 
 ```sh
