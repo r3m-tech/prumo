@@ -48685,10 +48685,116 @@ async function audit(options) {
   return report2;
 }
 
+// src/live.ts
+var TIMEOUT_MS = 2e4;
+var SECURITY_HEADERS = [
+  "Content-Security-Policy",
+  "Strict-Transport-Security",
+  "X-Content-Type-Options",
+  "X-Frame-Options",
+  "Referrer-Policy",
+  "Permissions-Policy"
+];
+var FILES = ["robots.txt", "sitemap.xml", "llms.txt"];
+async function live(options) {
+  const report2 = new Report();
+  const fetcher = options.fetch ?? globalThis.fetch;
+  const now = options.now ?? /* @__PURE__ */ new Date();
+  const get = async (url) => {
+    try {
+      const r = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return { status: r.status, headers: r.headers, body: await r.text() };
+    } catch (e) {
+      report2.fail(`no response from ${url}: ${e.message}`);
+      return void 0;
+    }
+  };
+  const start = parseUrl(options.url);
+  if (!start || start.protocol !== "https:") {
+    report2.fail(`not an absolute https URL: ${options.url}`);
+    return report2;
+  }
+  let home = new URL("/", start).href;
+  let page = await get(home);
+  if (!page) return report2;
+  const location = redirectTarget(page, home);
+  if (location) {
+    report2.warn(`${home} redirects to ${location}: check the URL with the canonical host`);
+    home = new URL("/", location).href;
+    page = await get(home);
+    if (!page) return report2;
+  }
+  if (page.status !== 200) {
+    report2.fail(`${home} answers ${page.status}`);
+    return report2;
+  }
+  report2.pass(`${home} answers 200`);
+  const server = page.headers.get("server") ?? "";
+  const onCloudflare = /cloudflare/i.test(server);
+  report2.info(`server: ${server || "not sent"}`);
+  checkHeaders2(report2, page, onCloudflare);
+  const robots = page.headers.get("x-robots-tag") ?? "";
+  if (/noindex|none/i.test(robots)) report2.fail(`the home page sends X-Robots-Tag: ${robots} (noindex leaking to production)`);
+  await checkRedirects(report2, get, home);
+  for (const file of FILES) {
+    const r = await get(home + file);
+    if (r) report2.check(r.status === 200, `${file} answers ${r.status}`);
+  }
+  await checkSecurityTxt(report2, get, home, now);
+  const missing = await get(home + "prumo-this-page-does-not-exist");
+  if (missing) report2.check(missing.status === 404, `an unknown address answers ${missing.status} (expected 404)`, "WARN");
+  return report2;
+}
+function redirectTarget(r, from) {
+  const location = r.headers.get("location");
+  if (r.status < 300 || r.status > 399 || !location) return void 0;
+  return parseUrl(location) ? location : new URL(location, from).href;
+}
+function checkHeaders2(report2, page, onCloudflare) {
+  if (!onCloudflare) {
+    report2.info("not served by Cloudflare: custom headers depend on the host (GitHub Pages sends none; a <meta> CSP is the option there)");
+    return;
+  }
+  const missing = SECURITY_HEADERS.filter((h) => !page.headers.get(h));
+  report2.check(!missing.length, "security headers" + (missing.length ? ` \u2014 missing: ${missing.join(", ")}` : ""));
+  if (/preload/i.test(page.headers.get("strict-transport-security") ?? "")) report2.fail("HSTS has preload (the standard uses no preload)");
+}
+async function checkRedirects(report2, get, home) {
+  const host = new URL(home).host;
+  const sources = [`http://${host}/`];
+  if (host.startsWith("www.")) {
+    const apex = host.slice(4);
+    sources.unshift(`https://${apex}/`, `http://${apex}/`, `https://${apex}/llms.txt?prumo=1`);
+  }
+  for (const source of sources) {
+    const r = await get(source);
+    if (!r) continue;
+    const expected = home + (source.includes("llms.txt") ? "llms.txt?prumo=1" : "");
+    const target = redirectTarget(r, source);
+    const good = (r.status === 301 || r.status === 308) && target === expected;
+    report2.check(good, `${source} \u2192 ${r.status} ${target ?? ""}`.trimEnd() + (good ? "" : ` (expected 301 to ${expected})`), "WARN");
+  }
+}
+async function checkSecurityTxt(report2, get, home, now) {
+  const r = await get(home + ".well-known/security.txt");
+  if (!r) return;
+  const expires = /^Expires:\s*(\S+)/im.exec(r.body)?.[1];
+  if (r.status !== 200 || !/^Contact:/im.test(r.body) || !expires) {
+    report2.fail(`/.well-known/security.txt answers ${r.status} without Contact and Expires (RFC 9116)`);
+    return;
+  }
+  const days = Math.floor((Date.parse(expires) - now.getTime()) / 864e5);
+  if (Number.isNaN(days)) report2.fail(`security.txt Expires is not a date: ${expires}`);
+  else report2.add(days < 0 ? "FAIL" : days < 60 ? "WARN" : "PASS", `security.txt expires in ${days} days`);
+}
+
 // src/cli.ts
 var USAGE = `Usage: prumo [DIR] [--host auto|cloudflare-pages|github-pages] [--site URL] [--creator ID] [--ignore-unused GLOB]... [--no-html-validate] [--fail-on-warning]
+       prumo live URL [--fail-on-warning]
 
 Checks a static site folder (default: docs) against the static-site standard.
+With live, checks the published site at URL instead: the headers the host sends, redirects to
+the canonical host, robots.txt, sitemap.xml, llms.txt, security.txt and the 404 status.
 Exit code 1 when any check fails.`;
 var { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -48706,7 +48812,14 @@ if (values.help) {
   console.log(USAGE);
   process.exit(0);
 }
-var report = await audit({
+var report;
+if (positionals[0] === "live") {
+  if (!positionals[1]) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  report = await live({ url: positionals[1] });
+} else report = await audit({
   dir: positionals[0] ?? "docs",
   site: values.site,
   host: values.host,
