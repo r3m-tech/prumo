@@ -2,6 +2,14 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.3.0](https://github.com/r3m-tech/prumo/compare/v1.2.6...v1.3.0) (2026-12-09)
+
+
+### Features
+
+* check every page's external origins against its CSP ([#38](https://github.com/r3m-tech/prumo/issues/38)) ([4129459](https://github.com/r3m-tech/prumo/commit/41294591e4446e9af774781902f4b7feaf142dd0))
+* prumo live checks the published site ([#39](https://github.com/r3m-tech/prumo/issues/39)) ([1f8ce2c](https://github.com/r3m-tech/prumo/commit/1f8ce2c827ddd5a009ada1515d6b077f839ebf88))
+
 ## [1.2.6](https://github.com/r3m-tech/prumo/compare/v1.2.5...v1.2.6) (2026-12-08)
 
 
