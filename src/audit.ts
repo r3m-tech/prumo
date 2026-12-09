@@ -2,7 +2,7 @@ import { Report } from "./report.js";
 import { Site, type Options } from "./site.js";
 import { checkReferences } from "./checks/references.js";
 import { checkHome } from "./checks/home.js";
-import { check404, checkHeaders, checkManifest, checkStructure, checkTextFiles } from "./checks/config.js";
+import { check404, checkCspOrigins, checkHeaders, checkManifest, checkStructure, checkTextFiles } from "./checks/config.js";
 import { checkHtml } from "./checks/validate.js";
 
 export type { Options } from "./site.js";
@@ -20,9 +20,10 @@ export async function audit(options: Options): Promise<Report> {
 
   checkStructure(site, report);
   checkReferences(site, report);
-  const external = checkHome(site, report);
+  checkHome(site, report);
   check404(site, report);
-  checkHeaders(site, report, external);
+  checkHeaders(site, report);
+  checkCspOrigins(site, report);
   checkManifest(site, report);
   checkTextFiles(site, report);
   if (options.htmlValidate !== false) await checkHtml(site, report);
