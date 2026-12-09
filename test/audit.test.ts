@@ -309,6 +309,19 @@ describe("host: github-pages", () => {
     await expectOneFail(meta, /blocked by the CSP/, "index.html");
   });
 
+  it("checks each page's external origins against its <meta> CSP", async () => {
+    const meta = "<meta charset=\"UTF-8\">\n  <meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'self' https://www.googletagmanager.com\">";
+    const dir = ghSite((e) => e
+      .replace("privacy/index.html", "<meta charset=\"UTF-8\">", meta)
+      .replace("privacy/index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>'));
+    await expectOneFail(dir, /external origin cdn\.example\.net used by privacy\/index\.html but not in the CSP/, "privacy/index.html");
+  });
+
+  it("lets a page without a CSP load any origin", async () => {
+    const dir = ghSite((e) => e.replace("privacy/index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>'));
+    expect(await messages(dir, "FAIL")).not.toContainEqual(expect.stringMatching(/not in the CSP/));
+  });
+
   it("requires CNAME to match the canonical host", async () => {
     await expectOneFail(ghSite((e) => e.write("CNAME", "example.com\n")), /CNAME example\.com differs from the canonical host www\.example\.com/, "CNAME");
   });
@@ -778,6 +791,19 @@ describe("pages with unusual markup", () => {
       .replace("index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>')
       .replace("_headers", "script-src 'self' https://www.googletagmanager.com", "script-src 'strict-dynamic' https://cdn.example.net"));
     await expectMessage(dir, "FAIL", /external script from cdn\.example\.net .* 'strict-dynamic', so it loads only with a nonce or hash/);
+  });
+
+  it("checks the external origins of every page, not only the home", async () => {
+    const dir = site((e) => e.replace("privacy/index.html", "</head>", '<script defer src="https://cdn.example.net/x.js"></script></head>'));
+    await expectOneFail(dir, /external origin cdn\.example\.net used by privacy\/index\.html but not in the CSP/, "_headers");
+  });
+
+  it("reports an origin once per policy, counting the other pages that use it", async () => {
+    const script = '<script defer src="https://cdn.example.net/x.js"></script></head>';
+    const two = site((e) => e.replace("index.html", "</head>", script).replace("privacy/index.html", "</head>", script));
+    await expectOneFail(two, /cdn\.example\.net used by index\.html and 1 other page but not in the CSP/);
+    const three = site((e) => e.replace("index.html", "</head>", script).replace("privacy/index.html", "</head>", script).replace("404.html", "</head>", script));
+    await expectOneFail(three, /cdn\.example\.net used by 404\.html and 2 other pages but not in the CSP/);
   });
 
   it("lets external origins that are already in the CSP through", async () => {

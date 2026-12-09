@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { cspFromHeaders } from "./csp.js";
 import { parsePage, type Page } from "./html.js";
 import { parseUrl, safeDecode } from "./url.js";
 
@@ -71,7 +72,7 @@ export class Site {
     const meta = this.pages.get(file)?.meta["content-security-policy"];
     if (meta) return meta;
     if (this.host !== "cloudflare-pages" || !this.has("_headers")) return undefined;
-    return /Content-Security-Policy:\s*(.+)/.exec(this.read("_headers"))?.[1];
+    return cspFromHeaders(this.read("_headers"));
   }
 
   /** True when the CSP of `file` allows this inline script by its SHA-256 hash. */

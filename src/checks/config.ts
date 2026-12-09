@@ -1,6 +1,6 @@
 import path from "node:path";
 import { allowsHost, cspFromHeaders, SCRIPT_DIRECTIVES, strictDynamic, STYLE_DIRECTIVES } from "../csp.js";
-import type { External } from "./home.js";
+import type { Page } from "../html.js";
 import type { Report } from "../report.js";
 import type { Site } from "../site.js";
 import { imageDims } from "../images.js";
@@ -63,8 +63,8 @@ export function check404(site: Site, report: Report): void {
   }
 }
 
-/** Security headers in _headers. `external` = origins the home page loads. */
-export function checkHeaders(site: Site, report: Report, external: External[]): void {
+/** Security headers in _headers. */
+export function checkHeaders(site: Site, report: Report): void {
   const F = "_headers";
   if (site.host !== "cloudflare-pages") {
     // GitHub Pages sends no custom headers; a <meta> CSP is the only option there.
@@ -79,15 +79,6 @@ export function checkHeaders(site: Site, report: Report, external: External[]): 
   if (!csp) report.fail("_headers has no Content-Security-Policy", F);
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
-    const self = site.origin ? parseUrl(site.origin)?.hostname : undefined;
-    for (const { host, kind } of external) {
-      const chain = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
-      if (allowsHost(csp, host, chain, self)) continue;
-      if (kind === "script" && strictDynamic(csp, chain)) {
-        report.fail(`external script from ${host} used by index.html: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, F);
-      }
-      else report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
-    }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
     }
@@ -98,6 +89,54 @@ export function checkHeaders(site: Site, report: Report, external: External[]): 
   if (/^\s*Strict-Transport-Security:.*preload/m.test(text)) report.fail("HSTS has preload (the standard uses no preload)", F);
   if (text.includes("interest-cohort")) report.warn("Permissions-Policy has the obsolete interest-cohort", F);
   if (!text.includes(":project.pages.dev")) report.fail("_headers lacks the *.pages.dev noindex rules", F);
+}
+
+/** An external origin a page loads, and as what (the CSP directive that governs it depends on it). */
+interface External {
+  host: string;
+  kind: "script" | "style";
+}
+
+/** External origins of a page's stylesheets and scripts, each once. */
+function externalLoads(page: Page): External[] {
+  const out: External[] = [];
+  const add = (url: string | undefined, kind: External["kind"]) => {
+    const host = /^https?:/.test(url ?? "") ? parseUrl(url!)?.host : undefined;
+    if (host && !out.some((e) => e.host === host && e.kind === kind)) out.push({ host, kind });
+  };
+  for (const l of page.links) if (l.attrs.rel === "stylesheet") add(l.attrs.href, "style");
+  for (const s of page.scripts) add(s.attrs.src, "script");
+  return out;
+}
+
+/**
+ * External stylesheets and scripts of every page against the CSP that applies to that page: its
+ * <meta> CSP (any host) or _headers (Cloudflare Pages). A page with no CSP loads anything.
+ * One finding per policy and origin, naming the first page that needs it.
+ */
+export function checkCspOrigins(site: Site, report: Report): void {
+  const self = site.origin ? parseUrl(site.origin)?.hostname : undefined;
+  const found = new Map<string, { where: string; csp: string; host: string; kind: External["kind"]; pages: string[] }>();
+  for (const [file, page] of site.pages) {
+    const csp = site.csp(file);
+    if (!csp) continue;
+    const where = page.meta["content-security-policy"] ? file : "_headers";
+    for (const { host, kind } of externalLoads(page)) {
+      const chain = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
+      if (allowsHost(csp, host, chain, self)) continue;
+      const key = `${where} ${kind} ${host}`;
+      const entry = found.get(key) ?? { where, csp, host, kind, pages: [] };
+      entry.pages.push(file);
+      found.set(key, entry);
+    }
+  }
+  for (const { where, csp, host, kind, pages } of found.values()) {
+    const by = pages[0] + (pages.length > 1 ? ` and ${pages.length - 1} other page${pages.length > 2 ? "s" : ""}` : "");
+    if (kind === "script" && strictDynamic(csp, SCRIPT_DIRECTIVES)) {
+      report.fail(`external script from ${host} used by ${by}: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, where);
+    }
+    else report.fail(`external origin ${host} used by ${by} but not in the CSP`, where);
+  }
 }
 
 /** Web manifest fields, icons and screenshots (files exist with the declared sizes). */

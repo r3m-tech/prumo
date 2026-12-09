@@ -9254,6 +9254,70 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
+// src/csp.ts
+var SCRIPT_DIRECTIVES = ["script-src-elem", "script-src", "default-src"];
+var STYLE_DIRECTIVES = ["style-src-elem", "style-src", "default-src"];
+function directives(csp) {
+  const out = /* @__PURE__ */ new Map();
+  for (const part of csp.split(";")) {
+    const [name, ...sources] = part.trim().split(/\s+/);
+    if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), sources);
+  }
+  return out;
+}
+function effectiveSources(csp, chain2) {
+  const all = directives(csp);
+  for (const name of chain2) {
+    const sources = all.get(name);
+    if (sources) return sources.map((s) => s.toLowerCase());
+  }
+  return void 0;
+}
+function strictDynamic(csp, chain2) {
+  return effectiveSources(csp, chain2)?.includes("'strict-dynamic'") ?? false;
+}
+function allowsHost(csp, host, chain2, self) {
+  const sources = effectiveSources(csp, chain2);
+  if (!sources) return true;
+  if (sources.includes("'strict-dynamic'")) return false;
+  const name = withoutPort(host.toLowerCase());
+  if (self && name === withoutPort(self.toLowerCase()) && sources.includes("'self'")) return true;
+  return sources.some((source) => sourceAllows(source, name));
+}
+function cspFromHeaders(text) {
+  let path6 = "";
+  let first;
+  for (const line of text.split("\n")) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    if (!/^\s/.test(line)) {
+      path6 = line.trim();
+      continue;
+    }
+    const header = /^\s+content-security-policy:\s*(.+?)\s*$/i.exec(line);
+    if (!header) continue;
+    if (path6 === "/*") return header[1];
+    first ??= header[1];
+  }
+  return first;
+}
+function sourceAllows(source, host) {
+  if (source.startsWith("'")) return false;
+  if (source === "*" || source === "https:" || source === "http:") return true;
+  const name = sourceHost(source);
+  if (name.startsWith("*.")) return host.endsWith(name.slice(1));
+  return host === name;
+}
+function sourceHost(source) {
+  const scheme = source.indexOf("://");
+  const rest = scheme >= 0 ? source.slice(scheme + 3) : source;
+  const end = [rest.indexOf(":"), rest.indexOf("/")].filter((i) => i >= 0);
+  return end.length ? rest.slice(0, Math.min(...end)) : rest;
+}
+function withoutPort(host) {
+  const colon = host.indexOf(":");
+  return colon >= 0 ? host.slice(0, colon) : host;
+}
+
 // node_modules/entities/dist/decode-codepoint.js
 var c1 = [
   8364,
@@ -11663,7 +11727,7 @@ var Site = class {
     const meta = this.pages.get(file)?.meta["content-security-policy"];
     if (meta) return meta;
     if (this.host !== "cloudflare-pages" || !this.has("_headers")) return void 0;
-    return /Content-Security-Policy:\s*(.+)/.exec(this.read("_headers"))?.[1];
+    return cspFromHeaders(this.read("_headers"));
   }
   /** True when the CSP of `file` allows this inline script by its SHA-256 hash. */
   allowsScript(file, code) {
@@ -13147,10 +13211,6 @@ var META = [
 ];
 function checkHome(site, report) {
   const F = "index.html";
-  const external = [];
-  const add = (host, kind) => {
-    if (host && !external.some((e) => e.host === host && e.kind === kind)) external.push({ host, kind });
-  };
   const p = site.pages.get(F);
   if (/data:image/.test(p.source)) report.fail("base64 data:image in the page (move it to assets/images/)", F);
   const canon = site.canonical;
@@ -13181,12 +13241,6 @@ function checkHome(site, report) {
   }
   const rels = new Set(p.links.flatMap((l) => (l.attrs.rel ?? "").split(/\s+/)));
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
-  for (const l of p.links) {
-    add(l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href)?.host : void 0, "style");
-  }
-  for (const s of p.scripts) {
-    add(/^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src)?.host : void 0, "script");
-  }
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
     const file = site.resolve(l.attrs.href ?? "", F);
@@ -13208,7 +13262,6 @@ function checkHome(site, report) {
   checkHeadings(report, p, F, title2);
   checkLinks(report, p, F);
   checkJsonLd(site, report, p, F, canon);
-  return external;
 }
 function checkImages(site, report, p, F) {
   const unsized = p.images.filter((i) => !(i.attrs.width && i.attrs.height));
@@ -13385,72 +13438,6 @@ function fromCodePoint2(code, entity) {
 
 // src/checks/config.ts
 import path3 from "node:path";
-
-// src/csp.ts
-var SCRIPT_DIRECTIVES = ["script-src-elem", "script-src", "default-src"];
-var STYLE_DIRECTIVES = ["style-src-elem", "style-src", "default-src"];
-function directives(csp) {
-  const out = /* @__PURE__ */ new Map();
-  for (const part of csp.split(";")) {
-    const [name, ...sources] = part.trim().split(/\s+/);
-    if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), sources);
-  }
-  return out;
-}
-function effectiveSources(csp, chain2) {
-  const all = directives(csp);
-  for (const name of chain2) {
-    const sources = all.get(name);
-    if (sources) return sources.map((s) => s.toLowerCase());
-  }
-  return void 0;
-}
-function strictDynamic(csp, chain2) {
-  return effectiveSources(csp, chain2)?.includes("'strict-dynamic'") ?? false;
-}
-function allowsHost(csp, host, chain2, self) {
-  const sources = effectiveSources(csp, chain2);
-  if (!sources) return true;
-  if (sources.includes("'strict-dynamic'")) return false;
-  const name = withoutPort(host.toLowerCase());
-  if (self && name === withoutPort(self.toLowerCase()) && sources.includes("'self'")) return true;
-  return sources.some((source) => sourceAllows(source, name));
-}
-function cspFromHeaders(text) {
-  let path6 = "";
-  let first;
-  for (const line of text.split("\n")) {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
-    if (!/^\s/.test(line)) {
-      path6 = line.trim();
-      continue;
-    }
-    const header = /^\s+content-security-policy:\s*(.+?)\s*$/i.exec(line);
-    if (!header) continue;
-    if (path6 === "/*") return header[1];
-    first ??= header[1];
-  }
-  return first;
-}
-function sourceAllows(source, host) {
-  if (source.startsWith("'")) return false;
-  if (source === "*" || source === "https:" || source === "http:") return true;
-  const name = sourceHost(source);
-  if (name.startsWith("*.")) return host.endsWith(name.slice(1));
-  return host === name;
-}
-function sourceHost(source) {
-  const scheme = source.indexOf("://");
-  const rest = scheme >= 0 ? source.slice(scheme + 3) : source;
-  const end = [rest.indexOf(":"), rest.indexOf("/")].filter((i) => i >= 0);
-  return end.length ? rest.slice(0, Math.min(...end)) : rest;
-}
-function withoutPort(host) {
-  const colon = host.indexOf(":");
-  return colon >= 0 ? host.slice(0, colon) : host;
-}
-
-// src/checks/config.ts
 var REQUIRED = [
   "index.html",
   "404.html",
@@ -13509,7 +13496,7 @@ function check404(site, report) {
     }
   }
 }
-function checkHeaders(site, report, external) {
+function checkHeaders(site, report) {
   const F = "_headers";
   if (site.host !== "cloudflare-pages") {
     if (site.host === "github-pages" && !site.pages.get("index.html")?.meta["content-security-policy"]) {
@@ -13523,14 +13510,6 @@ function checkHeaders(site, report, external) {
   if (!csp) report.fail("_headers has no Content-Security-Policy", F);
   else {
     report.check(!/unsafe-inline|unsafe-eval/.test(csp), "CSP without unsafe-inline/unsafe-eval", "FAIL", F);
-    const self = site.origin ? parseUrl(site.origin)?.hostname : void 0;
-    for (const { host, kind } of external) {
-      const chain2 = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
-      if (allowsHost(csp, host, chain2, self)) continue;
-      if (kind === "script" && strictDynamic(csp, chain2)) {
-        report.fail(`external script from ${host} used by index.html: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, F);
-      } else report.fail(`external origin ${host} used by index.html but not in the CSP`, F);
-    }
     for (const d of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"]) {
       if (!csp.includes(d)) report.warn(`CSP lacks ${d}`, F);
     }
@@ -13541,6 +13520,39 @@ function checkHeaders(site, report, external) {
   if (/^\s*Strict-Transport-Security:.*preload/m.test(text)) report.fail("HSTS has preload (the standard uses no preload)", F);
   if (text.includes("interest-cohort")) report.warn("Permissions-Policy has the obsolete interest-cohort", F);
   if (!text.includes(":project.pages.dev")) report.fail("_headers lacks the *.pages.dev noindex rules", F);
+}
+function externalLoads(page) {
+  const out = [];
+  const add = (url, kind) => {
+    const host = /^https?:/.test(url ?? "") ? parseUrl(url)?.host : void 0;
+    if (host && !out.some((e) => e.host === host && e.kind === kind)) out.push({ host, kind });
+  };
+  for (const l of page.links) if (l.attrs.rel === "stylesheet") add(l.attrs.href, "style");
+  for (const s of page.scripts) add(s.attrs.src, "script");
+  return out;
+}
+function checkCspOrigins(site, report) {
+  const self = site.origin ? parseUrl(site.origin)?.hostname : void 0;
+  const found = /* @__PURE__ */ new Map();
+  for (const [file, page] of site.pages) {
+    const csp = site.csp(file);
+    if (!csp) continue;
+    const where = page.meta["content-security-policy"] ? file : "_headers";
+    for (const { host, kind } of externalLoads(page)) {
+      const chain2 = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
+      if (allowsHost(csp, host, chain2, self)) continue;
+      const key = `${where} ${kind} ${host}`;
+      const entry = found.get(key) ?? { where, csp, host, kind, pages: [] };
+      entry.pages.push(file);
+      found.set(key, entry);
+    }
+  }
+  for (const { where, csp, host, kind, pages } of found.values()) {
+    const by = pages[0] + (pages.length > 1 ? ` and ${pages.length - 1} other page${pages.length > 2 ? "s" : ""}` : "");
+    if (kind === "script" && strictDynamic(csp, SCRIPT_DIRECTIVES)) {
+      report.fail(`external script from ${host} used by ${by}: the CSP has 'strict-dynamic', so it loads only with a nonce or hash`, where);
+    } else report.fail(`external origin ${host} used by ${by} but not in the CSP`, where);
+  }
 }
 function checkManifest(site, report) {
   const F = "assets/images/icons/manifest.webmanifest";
@@ -48731,9 +48743,10 @@ async function audit(options) {
   if (!site.origin) report.warn("no site URL: pass `site` or add <link rel=canonical> to index.html");
   checkStructure(site, report);
   checkReferences(site, report);
-  const external = checkHome(site, report);
+  checkHome(site, report);
   check404(site, report);
-  checkHeaders(site, report, external);
+  checkHeaders(site, report);
+  checkCspOrigins(site, report);
   checkManifest(site, report);
   checkTextFiles(site, report);
   if (options.htmlValidate !== false) await checkHtml(site, report);

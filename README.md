@@ -8,7 +8,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17312/badge)](https://www.bestpractices.dev/projects/17312)
 [![License: MIT](https://img.shields.io/github/license/r3m-tech/prumo)](LICENSE)
 
-Static site check. *Prumo* is Portuguese for a plumb line, the tool that tells whether a wall is straight. It checks a static site, published from a `docs/` folder, against one shared standard: references and unused files, sitemap, SEO and JSON-LD, accessibility basics, the Content Security Policy (on every page, inline code must be allowed by the page's CSP; on Cloudflare Pages, also the security headers in `_headers` and the home page's external origins), web manifest and valid HTML. It runs as a GitHub Action or from npm (`npx @r3m-tech/prumo`), and reads the files only; nothing is fetched from the live site.
+Static site check. *Prumo* is Portuguese for a plumb line, the tool that tells whether a wall is straight. It checks a static site, published from a `docs/` folder, against one shared standard: references and unused files, sitemap, SEO and JSON-LD, accessibility basics, the Content Security Policy (on every page, inline code and external stylesheets and scripts must be allowed by the page's CSP; on Cloudflare Pages, also the security headers in `_headers`), web manifest and valid HTML. It runs as a GitHub Action or from npm (`npx @r3m-tech/prumo`), and reads the files only; nothing is fetched from the live site.
 
 ## Usage
 
@@ -52,11 +52,11 @@ Outputs: `failures` and `warnings` (counts).
 - **No inline code**: no `<style>`, `style="…"`, `<script>` with code or `on…=` handlers (JSON-LD is fine), since the CSP blocks them in production.
 - **Home page**: canonical (`https://www.…/`), title and description length, Open Graph and Twitter tags, `og-image.jpg` at 1200×630 under 300 KB, icons and manifest links, styles in `assets/css/`, scripts with `defer`/`async`, images with `alt` and sizes, the first image not lazy (a home with no `fetchpriority="high"` image is only noted: the LCP element may be text, which only Lighthouse can tell), one `<h1>`, heading levels, `aria-label` containing the visible text, in-page anchors, images-only links with a name.
 - **JSON-LD**: parses, has a `WebSite` node with the right `@id`, no self-serving `Review`/`aggregateRating`, offers as `Service` nodes, FAQ answers identical to the visible text.
-- **Security headers** (`_headers`, Cloudflare Pages): CSP without `unsafe-*` and with every external origin the page loads, HSTS without `preload`, the other standard headers and `noindex` on `*.pages.dev`.
+- **Security headers** (`_headers`, Cloudflare Pages): CSP without `unsafe-*`, HSTS without `preload`, the other standard headers and `noindex` on `*.pages.dev`.
 - **Files**: the standard's required files, manifest fields and icon/screenshot sizes, `robots.txt` sitemap line, `llms.txt` format, 404 page with `noindex`, GA4 only with a consent banner and a privacy page.
 - **HTML**: html-validate on every page.
 
-Inline code fails when a CSP applies (`_headers` on Cloudflare Pages, or a `<meta http-equiv>`), unless the CSP allows that script by its `sha256` hash; with no CSP it is a warning. An `#id` used from an SVG sprite must exist in that SVG.
+External stylesheets and scripts must be allowed by the CSP of each page that loads them (its `<meta http-equiv>`, or `_headers` on Cloudflare Pages); a page with no CSP may load anything. Inline code fails when a CSP applies (`_headers` on Cloudflare Pages, or a `<meta http-equiv>`), unless the CSP allows that script by its `sha256` hash; with no CSP it is a warning. An `#id` used from an SVG sprite must exist in that SVG.
 
 ### By host
 

@@ -13,19 +13,9 @@ const META = [
 
 type Node = Record<string, unknown>;
 
-/** An external origin the home page loads, and as what (the CSP directive that governs it depends on it). */
-export interface External {
-  host: string;
-  kind: "script" | "style";
-}
-
-/** SEO, images, headings, accessible names and JSON-LD of the home page. Returns external origins it loads. */
-export function checkHome(site: Site, report: Report): External[] {
+/** SEO, images, headings, accessible names and JSON-LD of the home page. */
+export function checkHome(site: Site, report: Report): void {
   const F = "index.html";
-  const external: External[] = [];
-  const add = (host: string | undefined, kind: External["kind"]) => {
-    if (host && !external.some((e) => e.host === host && e.kind === kind)) external.push({ host, kind });
-  };
   // audit() only calls this when index.html exists
   const p = site.pages.get(F)!;
 
@@ -64,13 +54,6 @@ export function checkHome(site: Site, report: Report): External[] {
   const rels = new Set(p.links.flatMap((l) => (l.attrs.rel ?? "").split(/\s+/)));
   for (const rel of ["icon", "apple-touch-icon", "manifest"]) if (!rels.has(rel)) report.fail(`no <link rel=${rel}>`, F);
 
-  for (const l of p.links) {
-    add(l.attrs.rel === "stylesheet" && /^https?:/.test(l.attrs.href ?? "") ? parseUrl(l.attrs.href!)?.host : undefined, "style");
-  }
-  for (const s of p.scripts) {
-    add(/^https?:/.test(s.attrs.src ?? "") ? parseUrl(s.attrs.src!)?.host : undefined, "script");
-  }
-
   const localCss = p.links.filter((l) => l.attrs.rel === "stylesheet" && !/^https?:/.test(l.attrs.href ?? ""));
   const cssOk = localCss.length > 0 && localCss.every((l) => {
     const file = site.resolve(l.attrs.href ?? "", F);
@@ -95,7 +78,6 @@ export function checkHome(site: Site, report: Report): External[] {
   checkHeadings(report, p, F, title);
   checkLinks(report, p, F);
   checkJsonLd(site, report, p, F, canon);
-  return external;
 }
 
 function checkImages(site: Site, report: Report, p: Page, F: string): void {
