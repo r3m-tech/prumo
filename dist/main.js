@@ -16221,8 +16221,24 @@ var html5 = {
     aria: {
       implicitRole: "option"
     },
-    permittedContent: ["@phrasing", "div"],
-    permittedDescendants: [{ exclude: ["@interactive", "datalist", "object"] }]
+    textContent(node) {
+      return node.hasAttribute("label") && node.hasAttribute("value") ? "none" : "default";
+    },
+    permittedContent(node) {
+      if (node.hasAttribute("label")) {
+        return [];
+      }
+      if (node.closest("datalist")) {
+        return [];
+      }
+      return ["@phrasing", "div"];
+    },
+    permittedDescendants(node) {
+      if (node.hasAttribute("label") || node.closest("datalist")) {
+        return [];
+      }
+      return [{ exclude: ["@interactive", "datalist", "object", "[tabindex]"] }];
+    }
   },
   /* https://html.spec.whatwg.org/multipage/form-elements.html#the-output-element */
   output: {
@@ -22716,12 +22732,19 @@ var patternProperties = {
         title: "Allow, disallow or require textual content",
         description: "This property controls whenever an element allows, disallows or requires text. Text from any descendant counts, not only direct children",
         "default": "default",
-        type: "string",
-        "enum": [
-          "none",
-          "default",
-          "required",
-          "accessible"
+        anyOf: [
+          {
+            type: "string",
+            "enum": [
+              "none",
+              "default",
+              "required",
+              "accessible"
+            ]
+          },
+          {
+            "function": true
+          }
         ]
       }
     },
@@ -23036,13 +23059,6 @@ var ajvFunctionKeyword = {
   errors: true,
   validate: ajvFunctionValidate
 };
-var TextContent$1 = /* @__PURE__ */ ((TextContent2) => {
-  TextContent2["NONE"] = "none";
-  TextContent2["DEFAULT"] = "default";
-  TextContent2["REQUIRED"] = "required";
-  TextContent2["ACCESSIBLE"] = "accessible";
-  return TextContent2;
-})(TextContent$1 || {});
 var MetaCopyableProperty = [
   "metadata",
   "flow",
@@ -23241,7 +23257,8 @@ var dynamicKeys = [
   "embedded",
   "interactive",
   "labelable",
-  "submitButton"
+  "submitButton",
+  "textContent"
 ];
 var schemaCache = /* @__PURE__ */ new Map();
 function clone(value2) {
@@ -33577,45 +33594,50 @@ var TextContent = class _TextContent extends Rule {
       url: "https://html-validate.org/rules/text-content.html"
     };
     switch (context.textContent) {
-      case TextContent$1.NONE:
+      case "none":
         doc.description = `The \`<${context.tagName}>\` element must not have textual content.`;
         break;
-      case TextContent$1.REQUIRED:
+      case "required":
         doc.description = `The \`<${context.tagName}>\` element must have textual content.`;
         break;
-      case TextContent$1.ACCESSIBLE:
+      case "accessible":
         doc.description = `The \`<${context.tagName}>\` element must have accessible text.`;
         break;
     }
     return doc;
   }
-  static filter(event) {
-    const { target } = event;
+  static filter(target) {
     if (!target.meta) {
       return false;
     }
     const { textContent } = target.meta;
-    if (!textContent || textContent === TextContent$1.DEFAULT) {
+    if (!textContent || textContent === "default") {
       return false;
     }
     return true;
   }
   setup() {
-    this.on("element:ready", _TextContent.filter, (event) => {
-      const target = event.target;
-      const { textContent } = target.meta;
-      switch (textContent) {
-        case TextContent$1.NONE:
-          this.validateNone(target);
-          break;
-        case TextContent$1.REQUIRED:
-          this.validateRequired(target);
-          break;
-        case TextContent$1.ACCESSIBLE:
-          this.validateAccessible(target);
-          break;
-      }
+    this.on("dom:ready", (event) => {
+      const { document } = event;
+      walk2.depthFirst(document, (target) => {
+        if (_TextContent.filter(target)) {
+          this.validate(target);
+        }
+      });
     });
+  }
+  validate(node) {
+    switch (node.meta.textContent) {
+      case "none":
+        this.validateNone(node);
+        break;
+      case "required":
+        this.validateRequired(node);
+        break;
+      case "accessible":
+        this.validateAccessible(node);
+        break;
+    }
   }
   /**
    * Validate element has empty text (inter-element whitespace is not considered text)
@@ -33624,7 +33646,14 @@ var TextContent = class _TextContent extends Rule {
     if (classifyNodeText(node) === TextClassification.EMPTY_TEXT) {
       return;
     }
-    this.reportError(node, node.meta, `${node.annotatedName} must not have text content`);
+    this.report({
+      node,
+      message: `${node.annotatedName} must not have text content`,
+      context: {
+        tagName: node.tagName,
+        textContent: "none"
+      }
+    });
   }
   /**
    * Validate element has any text (inter-element whitespace is not considered text)
@@ -33633,7 +33662,14 @@ var TextContent = class _TextContent extends Rule {
     if (classifyNodeText(node) !== TextClassification.EMPTY_TEXT) {
       return;
     }
-    this.reportError(node, node.meta, `${node.annotatedName} must have text content`);
+    this.report({
+      node,
+      message: `${node.annotatedName} must have text content`,
+      context: {
+        tagName: node.tagName,
+        textContent: "required"
+      }
+    });
   }
   /**
    * Validate element has accessible text (either regular text or text only
@@ -33646,16 +33682,12 @@ var TextContent = class _TextContent extends Rule {
     if (haveAccessibleText(node)) {
       return;
     }
-    this.reportError(node, node.meta, `${node.annotatedName} must have accessible text`);
-  }
-  reportError(node, meta, message) {
     this.report({
       node,
-      message,
-      location: null,
+      message: `${node.annotatedName} must have accessible text`,
       context: {
         tagName: node.tagName,
-        textContent: meta.textContent
+        textContent: "accessible"
       }
     });
   }
