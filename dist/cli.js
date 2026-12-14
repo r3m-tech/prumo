@@ -4601,8 +4601,8 @@ var require_core = __commonJS({
             return this;
           }
           case "object": {
-            const cacheKey2 = schemaKeyRef;
-            this._cache.delete(cacheKey2);
+            const cacheKey = schemaKeyRef;
+            this._cache.delete(cacheKey);
             let id = schemaKeyRef[this.opts.schemaId];
             if (id) {
               id = (0, resolve_1.normalizeId)(id);
@@ -13750,6 +13750,29 @@ function isInsideLandmark(node) {
   ];
   return Boolean(node.closest(selectors2.join(",")));
 }
+function isButtonSubmitButton(node) {
+  const type2 = node.getAttribute("type");
+  if (type2 === "submit") {
+    return true;
+  }
+  if (type2) {
+    return false;
+  }
+  return !node.hasAttribute("command") && !node.hasAttribute("commandfor") && !node.matches("select > button");
+}
+function allowedIfButtonIsSubmitButton(node, attr) {
+  if (isButtonSubmitButton(node)) {
+    return null;
+  }
+  const type2 = node.getAttribute("type");
+  if (type2 && typeof type2 !== "string") {
+    return null;
+  }
+  if (type2) {
+    return allowedIfAttributeHasValue2("type", ["submit"])(node, attr) ?? null;
+  }
+  return allowedIfAttributeIsAbsent2("command", "commandfor")(node, attr) ?? "cannot be used when <button> is a child of <select>";
+}
 function hasWidthDescriptor(srcset) {
   return parseImageCandidateString(srcset).some((it) => it.descriptor === "width");
 }
@@ -14058,8 +14081,9 @@ var html5 = {
     permittedDescendants: [
       /* "Transparent, but there must be no interactive content descendant, a
        * element descendant, or descendant with the tabindex attribute
-       * specified." */
-      { exclude: ["@interactive", "a"] }
+       * specified."
+       * https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element */
+      { exclude: ["@interactive", "a", "[tabindex]"] }
     ],
     aria: {
       implicitRole(node) {
@@ -14465,10 +14489,7 @@ var html5 = {
       listed: true
     },
     labelable: true,
-    submitButton(node) {
-      const type2 = node.getAttribute("type");
-      return !type2 || type2 === "submit";
-    },
+    submitButton: isButtonSubmitButton,
     attributes: {
       autofocus: {
         boolean: true
@@ -14505,21 +14526,25 @@ var html5 = {
         reference: "id"
       },
       formaction: {
-        allowed: allowedIfAttributeHasValue2("type", ["submit"], { defaultValue: "submit" })
+        allowed: allowedIfButtonIsSubmitButton
       },
+      /* "The enctype and formenctype content attributes are enumerated attributes
+       * with the following keywords and states: [..]"
+       * https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-attributes */
       formenctype: {
-        allowed: allowedIfAttributeHasValue2("type", ["submit"], { defaultValue: "submit" })
+        allowed: allowedIfButtonIsSubmitButton,
+        enum: ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]
       },
       formmethod: {
-        allowed: allowedIfAttributeHasValue2("type", ["submit"], { defaultValue: "submit" }),
+        allowed: allowedIfButtonIsSubmitButton,
         enum: ["get", "post", "dialog"]
       },
       formnovalidate: {
-        allowed: allowedIfAttributeHasValue2("type", ["submit"], { defaultValue: "submit" }),
+        allowed: allowedIfButtonIsSubmitButton,
         boolean: true
       },
       formtarget: {
-        allowed: allowedIfAttributeHasValue2("type", ["submit"], { defaultValue: "submit" }),
+        allowed: allowedIfButtonIsSubmitButton,
         enum: [validBrowsingContextName, "_blank", "_self", "_parent", "_top"]
       },
       name: {
@@ -14541,7 +14566,10 @@ var html5 = {
       implicitRole: "button"
     },
     permittedContent: ["@phrasing"],
-    permittedDescendants: [{ exclude: ["@interactive"] }],
+    /* "Phrasing content, but there must be no interactive content descendant and
+     * no descendant with the tabindex attribute specified."
+     * https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element */
+    permittedDescendants: [{ exclude: ["@interactive", "[tabindex]"] }],
     textContent: "accessible"
   },
   /* https://html.spec.whatwg.org/multipage/canvas.html#the-canvas-element */
@@ -21991,7 +22019,7 @@ async function applyFix(fix) {
 }
 var $schema$2 = "http://json-schema.org/draft-06/schema#";
 var $id$2 = "http://json-schema.org/draft-06/schema#";
-var title = "Core schema meta-schema";
+var title$1 = "Core schema meta-schema";
 var definitions$1 = {
   schemaArray: {
     type: "array",
@@ -22204,7 +22232,7 @@ var properties$2 = {
 var ajvSchemaDraft = {
   $schema: $schema$2,
   $id: $id$2,
-  title,
+  title: title$1,
   definitions: definitions$1,
   type: type$2,
   properties: properties$2,
@@ -23570,6 +23598,10476 @@ function parseCssDeclaration(value2) {
   const pairs = getCSSDeclarations(value2);
   return Object.fromEntries(pairs);
 }
+var __defProp4 = Object.defineProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp4(target, name, { get: all[name], enumerable: true });
+};
+// @__NO_SIDE_EFFECTS__
+function nameFromFlags(flags) {
+  return {
+    fromAuthor: flags.at(0) === "A",
+    fromContents: flags.at(1) === "C",
+    prohibited: flags.at(2) === "P",
+    required: flags.at(3) === "R"
+  };
+}
+// @__NO_SIDE_EFFECTS__
+function propertyFromFlags(value2) {
+  const flags = value2.slice(0, 3);
+  const defaultValue2 = value2.length > 3 ? value2.slice(4) : void 0;
+  return {
+    inherited: flags.at(0) === "I",
+    required: flags.at(1) === "R",
+    deprecated: flags.at(2) === "D",
+    default: defaultValue2
+  };
+}
+// @__NO_SIDE_EFFECTS__
+function normalizeProperty(value2) {
+  return /* @__PURE__ */ propertyFromFlags(value2);
+}
+// @__NO_SIDE_EFFECTS__
+function normalizeProperties(properties2) {
+  const entries = Object.entries(properties2);
+  const normalized = entries.map(([key, value2]) => {
+    return [`aria-${key}`, value2 ? /* @__PURE__ */ normalizeProperty(value2) : void 0];
+  });
+  return Object.fromEntries(normalized);
+}
+// @__NO_SIDE_EFFECTS__
+function defineRole(role) {
+  return Object.freeze({
+    role: role.role,
+    category: role.category,
+    superclasses: role.superclasses ?? [],
+    subclasses: role.subclasses ?? [],
+    properties: /* @__PURE__ */ normalizeProperties(role.properties),
+    states: /* @__PURE__ */ normalizeProperties(role.states),
+    name: /* @__PURE__ */ nameFromFlags(role.name),
+    requiredParent: role.requiredParent ?? [],
+    allowedChildren: role.allowedChildren ?? [],
+    childrenPresentational: Boolean(role.childrenPresentational)
+  });
+}
+var aria_latest_exports = {};
+__export(aria_latest_exports, {
+  default: () => aria_latest_default,
+  getRoleData: () => getRoleData$2,
+  isValidRole: () => isValidRole$2
+});
+var value$2 = {
+  alert: /* @__PURE__ */ defineRole({
+    role: "alert",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--:true",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:assertive",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  alertdialog: /* @__PURE__ */ defineRole({
+    role: "alertdialog",
+    category: "window",
+    superclasses: ["alert", "dialog"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  application: /* @__PURE__ */ defineRole({
+    role: "application",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      activedescendant: "---",
+      errormessage: "---",
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  article: /* @__PURE__ */ defineRole({
+    role: "article",
+    category: "structure",
+    superclasses: ["document"],
+    subclasses: ["comment"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  banner: /* @__PURE__ */ defineRole({
+    role: "banner",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  blockquote: /* @__PURE__ */ defineRole({
+    role: "blockquote",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  button: /* @__PURE__ */ defineRole({
+    role: "button",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      pressed: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  caption: /* @__PURE__ */ defineRole({
+    role: "caption",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-",
+    requiredParent: ["figure", "grid", "group", "radiogroup", "table", "treegrid"]
+  }),
+  cell: /* @__PURE__ */ defineRole({
+    role: "cell",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["columnheader", "gridcell", "rowheader"],
+    properties: {
+      colindex: "---",
+      colindextext: "---",
+      colspan: "---",
+      rowindex: "---",
+      rowindextext: "---",
+      rowspan: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  checkbox: /* @__PURE__ */ defineRole({
+    role: "checkbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["switch"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  code: /* @__PURE__ */ defineRole({
+    role: "code",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  columnheader: /* @__PURE__ */ defineRole({
+    role: "columnheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  combobox: /* @__PURE__ */ defineRole({
+    role: "combobox",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      activedescendant: "---",
+      autocomplete: "---",
+      controls: "---",
+      errormessage: "---",
+      haspopup: "---:listbox",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "-R-",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  command: /* @__PURE__ */ defineRole({
+    role: "command",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["button", "link", "menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  comment: /* @__PURE__ */ defineRole({
+    role: "comment",
+    category: "structure",
+    superclasses: ["article"],
+    properties: {
+      level: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--"
+  }),
+  complementary: /* @__PURE__ */ defineRole({
+    role: "complementary",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  composite: /* @__PURE__ */ defineRole({
+    role: "composite",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["grid", "select", "spinbutton", "tablist"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  contentinfo: /* @__PURE__ */ defineRole({
+    role: "contentinfo",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  definition: /* @__PURE__ */ defineRole({
+    role: "definition",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  deletion: /* @__PURE__ */ defineRole({
+    role: "deletion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  dialog: /* @__PURE__ */ defineRole({
+    role: "dialog",
+    category: "window",
+    superclasses: ["window"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  directory: /* @__PURE__ */ defineRole({
+    role: "directory",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  document: /* @__PURE__ */ defineRole({
+    role: "document",
+    category: "structure",
+    superclasses: ["structure"],
+    subclasses: ["article"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  emphasis: /* @__PURE__ */ defineRole({
+    role: "emphasis",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  feed: /* @__PURE__ */ defineRole({
+    role: "feed",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  figure: /* @__PURE__ */ defineRole({
+    role: "figure",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  form: /* @__PURE__ */ defineRole({
+    role: "form",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  generic: /* @__PURE__ */ defineRole({
+    role: "generic",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  grid: /* @__PURE__ */ defineRole({
+    role: "grid",
+    category: "widget",
+    superclasses: ["composite", "table"],
+    subclasses: ["treegrid"],
+    properties: {
+      multiselectable: "---",
+      readonly: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  gridcell: /* @__PURE__ */ defineRole({
+    role: "gridcell",
+    category: "widget",
+    superclasses: ["cell", "widget"],
+    subclasses: ["columnheader", "rowheader"],
+    properties: {
+      errormessage: "---",
+      haspopup: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  group: /* @__PURE__ */ defineRole({
+    role: "group",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["row", "select", "toolbar"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  heading: /* @__PURE__ */ defineRole({
+    role: "heading",
+    category: "structure",
+    superclasses: ["sectionhead"],
+    properties: {
+      level: "-R-",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  image: /* @__PURE__ */ defineRole({
+    role: "image",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  img: /* @__PURE__ */ defineRole({ role: "img", category: "structure", properties: {}, states: {}, name: "----" }),
+  input: /* @__PURE__ */ defineRole({
+    role: "input",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  insertion: /* @__PURE__ */ defineRole({
+    role: "insertion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  landmark: /* @__PURE__ */ defineRole({
+    role: "landmark",
+    category: "abstract",
+    superclasses: ["section"],
+    subclasses: [
+      "banner",
+      "complementary",
+      "contentinfo",
+      "form",
+      "main",
+      "navigation",
+      "region",
+      "search"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  link: /* @__PURE__ */ defineRole({
+    role: "link",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  list: /* @__PURE__ */ defineRole({
+    role: "list",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["directory", "feed"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  listbox: /* @__PURE__ */ defineRole({
+    role: "listbox",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  listitem: /* @__PURE__ */ defineRole({
+    role: "listitem",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["treeitem"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["directory", "list"]
+  }),
+  log: /* @__PURE__ */ defineRole({
+    role: "log",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  main: /* @__PURE__ */ defineRole({
+    role: "main",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  mark: /* @__PURE__ */ defineRole({
+    role: "mark",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  marquee: /* @__PURE__ */ defineRole({
+    role: "marquee",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  math: /* @__PURE__ */ defineRole({
+    role: "math",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menu: /* @__PURE__ */ defineRole({
+    role: "menu",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["menubar"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menubar: /* @__PURE__ */ defineRole({
+    role: "menubar",
+    category: "widget",
+    superclasses: ["menu"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:horizontal",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menuitem: /* @__PURE__ */ defineRole({
+    role: "menuitem",
+    category: "widget",
+    superclasses: ["command"],
+    subclasses: ["menuitemcheckbox", "menuitemradio"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"]
+  }),
+  menuitemcheckbox: /* @__PURE__ */ defineRole({
+    role: "menuitemcheckbox",
+    category: "widget",
+    superclasses: ["menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
+    childrenPresentational: true
+  }),
+  menuitemradio: /* @__PURE__ */ defineRole({
+    role: "menuitemradio",
+    category: "widget",
+    superclasses: ["menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
+    childrenPresentational: true
+  }),
+  meter: /* @__PURE__ */ defineRole({
+    role: "meter",
+    category: "structure",
+    superclasses: ["range"],
+    properties: {
+      valuenow: "-R-",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  navigation: /* @__PURE__ */ defineRole({
+    role: "navigation",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  none: /* @__PURE__ */ defineRole({
+    role: "none",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  note: /* @__PURE__ */ defineRole({
+    role: "note",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  option: /* @__PURE__ */ defineRole({
+    role: "option",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["treeitem"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["listbox", "group", "listbox"],
+    childrenPresentational: true
+  }),
+  paragraph: /* @__PURE__ */ defineRole({
+    role: "paragraph",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  presentation: /* @__PURE__ */ defineRole({
+    role: "presentation",
+    category: "structure",
+    properties: {},
+    states: {},
+    name: "----"
+  }),
+  progressbar: /* @__PURE__ */ defineRole({
+    role: "progressbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuenow: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  radio: /* @__PURE__ */ defineRole({
+    role: "radio",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  radiogroup: /* @__PURE__ */ defineRole({
+    role: "radiogroup",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A---"
+  }),
+  range: /* @__PURE__ */ defineRole({
+    role: "range",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
+    properties: {
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---",
+      valuetext: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  region: /* @__PURE__ */ defineRole({
+    role: "region",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  roletype: /* @__PURE__ */ defineRole({
+    role: "roletype",
+    category: "abstract",
+    subclasses: ["structure", "widget", "window"],
+    properties: {
+      atomic: "---",
+      braillelabel: "---",
+      brailleroledescription: "---",
+      controls: "---",
+      describedby: "---",
+      description: "---",
+      details: "---",
+      dropeffect: "--D",
+      errormessage: "--D",
+      flowto: "---",
+      haspopup: "--D",
+      keyshortcuts: "---",
+      label: "---",
+      labelledby: "---",
+      live: "---",
+      owns: "---",
+      relevant: "---",
+      roledescription: "---"
+    },
+    states: {
+      busy: "---",
+      current: "---",
+      disabled: "--D",
+      grabbed: "--D",
+      hidden: "---",
+      invalid: "--D"
+    },
+    name: "----"
+  }),
+  row: /* @__PURE__ */ defineRole({
+    role: "row",
+    category: "structure",
+    superclasses: ["group", "widget"],
+    properties: {
+      colindex: "---",
+      level: "---",
+      posinset: "---",
+      rowindex: "---",
+      rowindextext: "---",
+      setsize: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["grid", "table", "treegrid", "rowgroup"]
+  }),
+  rowgroup: /* @__PURE__ */ defineRole({
+    role: "rowgroup",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["grid", "table", "treegrid"]
+  }),
+  rowheader: /* @__PURE__ */ defineRole({
+    role: "rowheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  scrollbar: /* @__PURE__ */ defineRole({
+    role: "scrollbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      valuenow: "-R-",
+      orientation: "---:vertical",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuetext: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  search: /* @__PURE__ */ defineRole({
+    role: "search",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  searchbox: /* @__PURE__ */ defineRole({
+    role: "searchbox",
+    category: "widget",
+    superclasses: ["textbox"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      autocomplete: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiline: "I--",
+      owns: "I--",
+      placeholder: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  section: /* @__PURE__ */ defineRole({
+    role: "section",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: [
+      "alert",
+      "blockquote",
+      "caption",
+      "cell",
+      "code",
+      "definition",
+      "deletion",
+      "emphasis",
+      "figure",
+      "group",
+      "image",
+      "insertion",
+      "landmark",
+      "list",
+      "listitem",
+      "log",
+      "mark",
+      "marquee",
+      "math",
+      "note",
+      "paragraph",
+      "sectionfooter",
+      "sectionheader",
+      "status",
+      "strong",
+      "subscript",
+      "suggestion",
+      "superscript",
+      "table",
+      "tabpanel",
+      "term",
+      "time",
+      "tooltip"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  sectionfooter: /* @__PURE__ */ defineRole({
+    role: "sectionfooter",
+    category: "landmark",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  sectionhead: /* @__PURE__ */ defineRole({
+    role: "sectionhead",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["columnheader", "heading", "rowheader", "tab"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  sectionheader: /* @__PURE__ */ defineRole({
+    role: "sectionheader",
+    category: "landmark",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  select: /* @__PURE__ */ defineRole({
+    role: "select",
+    category: "abstract",
+    superclasses: ["composite", "group"],
+    subclasses: ["listbox", "menu", "radiogroup", "tree"],
+    properties: {
+      orientation: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  separator: /* @__PURE__ */ defineRole({
+    role: "separator",
+    category: "widget",
+    superclasses: ["structure", "widget"],
+    properties: {
+      valuenow: "-R-",
+      orientation: "---:horizontal",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      valuetext: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  slider: /* @__PURE__ */ defineRole({
+    role: "slider",
+    category: "widget",
+    superclasses: ["input", "range"],
+    properties: {
+      valuenow: "-R-",
+      errormessage: "---",
+      haspopup: "---",
+      orientation: "---:horizontal",
+      readonly: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuetext: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  spinbutton: /* @__PURE__ */ defineRole({
+    role: "spinbutton",
+    category: "widget",
+    superclasses: ["composite", "input", "range"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---",
+      valuetext: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  status: /* @__PURE__ */ defineRole({
+    role: "status",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["timer"],
+    properties: {
+      atomic: "I--:true",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  strong: /* @__PURE__ */ defineRole({
+    role: "strong",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  structure: /* @__PURE__ */ defineRole({
+    role: "structure",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "application",
+      "document",
+      "generic",
+      "none",
+      "range",
+      "rowgroup",
+      "section",
+      "sectionhead",
+      "separator"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  subscript: /* @__PURE__ */ defineRole({
+    role: "subscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  suggestion: /* @__PURE__ */ defineRole({
+    role: "suggestion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  superscript: /* @__PURE__ */ defineRole({
+    role: "superscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  switch: /* @__PURE__ */ defineRole({
+    role: "switch",
+    category: "widget",
+    superclasses: ["checkbox"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  tab: /* @__PURE__ */ defineRole({
+    role: "tab",
+    category: "widget",
+    superclasses: ["sectionhead", "widget"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["tablist"],
+    childrenPresentational: true
+  }),
+  table: /* @__PURE__ */ defineRole({
+    role: "table",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["grid"],
+    properties: {
+      colcount: "---",
+      rowcount: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tablist: /* @__PURE__ */ defineRole({
+    role: "tablist",
+    category: "widget",
+    superclasses: ["composite"],
+    properties: {
+      multiselectable: "---",
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tabpanel: /* @__PURE__ */ defineRole({
+    role: "tabpanel",
+    category: "widget",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  term: /* @__PURE__ */ defineRole({
+    role: "term",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  textbox: /* @__PURE__ */ defineRole({
+    role: "textbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["searchbox"],
+    properties: {
+      activedescendant: "---",
+      autocomplete: "---",
+      errormessage: "---",
+      haspopup: "---",
+      multiline: "---",
+      placeholder: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  time: /* @__PURE__ */ defineRole({
+    role: "time",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  timer: /* @__PURE__ */ defineRole({
+    role: "timer",
+    category: "live",
+    superclasses: ["status"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  toolbar: /* @__PURE__ */ defineRole({
+    role: "toolbar",
+    category: "structure",
+    superclasses: ["group"],
+    properties: {
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tooltip: /* @__PURE__ */ defineRole({
+    role: "tooltip",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  tree: /* @__PURE__ */ defineRole({
+    role: "tree",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["treegrid"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  treegrid: /* @__PURE__ */ defineRole({
+    role: "treegrid",
+    category: "widget",
+    superclasses: ["grid", "tree"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiselectable: "I--",
+      orientation: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  treeitem: /* @__PURE__ */ defineRole({
+    role: "treeitem",
+    category: "widget",
+    superclasses: ["listitem", "option"],
+    properties: {
+      haspopup: "---",
+      level: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      checked: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["tree", "group", "treeitem"]
+  }),
+  widget: /* @__PURE__ */ defineRole({
+    role: "widget",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "command",
+      "composite",
+      "gridcell",
+      "input",
+      "progressbar",
+      "row",
+      "scrollbar",
+      "separator",
+      "tab"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  window: /* @__PURE__ */ defineRole({
+    role: "window",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: ["dialog"],
+    properties: {
+      modal: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  })
+};
+function isValidRole$2(role) {
+  return Object.hasOwn(value$2, role);
+}
+function getRoleData$2(role) {
+  return isValidRole$2(role) ? value$2[role] : null;
+}
+var aria_latest_default = value$2;
+var aria_1_3_exports = {};
+__export(aria_1_3_exports, {
+  default: () => aria_1_3_default,
+  getRoleData: () => getRoleData$1,
+  isValidRole: () => isValidRole$1
+});
+var value$1 = {
+  alert: /* @__PURE__ */ defineRole({
+    role: "alert",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--:true",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:assertive",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  alertdialog: /* @__PURE__ */ defineRole({
+    role: "alertdialog",
+    category: "window",
+    superclasses: ["alert", "dialog"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  application: /* @__PURE__ */ defineRole({
+    role: "application",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      activedescendant: "---",
+      errormessage: "---",
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  article: /* @__PURE__ */ defineRole({
+    role: "article",
+    category: "structure",
+    superclasses: ["document"],
+    subclasses: ["comment"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  banner: /* @__PURE__ */ defineRole({
+    role: "banner",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  blockquote: /* @__PURE__ */ defineRole({
+    role: "blockquote",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  button: /* @__PURE__ */ defineRole({
+    role: "button",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      pressed: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  caption: /* @__PURE__ */ defineRole({
+    role: "caption",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-",
+    requiredParent: ["figure", "grid", "group", "radiogroup", "table", "treegrid"]
+  }),
+  cell: /* @__PURE__ */ defineRole({
+    role: "cell",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["columnheader", "gridcell", "rowheader"],
+    properties: {
+      colindex: "---",
+      colindextext: "---",
+      colspan: "---",
+      rowindex: "---",
+      rowindextext: "---",
+      rowspan: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  checkbox: /* @__PURE__ */ defineRole({
+    role: "checkbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["switch"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  code: /* @__PURE__ */ defineRole({
+    role: "code",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  columnheader: /* @__PURE__ */ defineRole({
+    role: "columnheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  combobox: /* @__PURE__ */ defineRole({
+    role: "combobox",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      activedescendant: "---",
+      autocomplete: "---",
+      controls: "---",
+      errormessage: "---",
+      haspopup: "---:listbox",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "-R-",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  command: /* @__PURE__ */ defineRole({
+    role: "command",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["button", "link", "menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  comment: /* @__PURE__ */ defineRole({
+    role: "comment",
+    category: "structure",
+    superclasses: ["article"],
+    properties: {
+      level: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--"
+  }),
+  complementary: /* @__PURE__ */ defineRole({
+    role: "complementary",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  composite: /* @__PURE__ */ defineRole({
+    role: "composite",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["grid", "select", "spinbutton", "tablist"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  contentinfo: /* @__PURE__ */ defineRole({
+    role: "contentinfo",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  definition: /* @__PURE__ */ defineRole({
+    role: "definition",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  deletion: /* @__PURE__ */ defineRole({
+    role: "deletion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  dialog: /* @__PURE__ */ defineRole({
+    role: "dialog",
+    category: "window",
+    superclasses: ["window"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  directory: /* @__PURE__ */ defineRole({
+    role: "directory",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  document: /* @__PURE__ */ defineRole({
+    role: "document",
+    category: "structure",
+    superclasses: ["structure"],
+    subclasses: ["article"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  emphasis: /* @__PURE__ */ defineRole({
+    role: "emphasis",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  feed: /* @__PURE__ */ defineRole({
+    role: "feed",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  figure: /* @__PURE__ */ defineRole({
+    role: "figure",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  form: /* @__PURE__ */ defineRole({
+    role: "form",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  generic: /* @__PURE__ */ defineRole({
+    role: "generic",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  grid: /* @__PURE__ */ defineRole({
+    role: "grid",
+    category: "widget",
+    superclasses: ["composite", "table"],
+    subclasses: ["treegrid"],
+    properties: {
+      multiselectable: "---",
+      readonly: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  gridcell: /* @__PURE__ */ defineRole({
+    role: "gridcell",
+    category: "widget",
+    superclasses: ["cell", "widget"],
+    subclasses: ["columnheader", "rowheader"],
+    properties: {
+      errormessage: "---",
+      haspopup: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  group: /* @__PURE__ */ defineRole({
+    role: "group",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["row", "select", "toolbar"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  heading: /* @__PURE__ */ defineRole({
+    role: "heading",
+    category: "structure",
+    superclasses: ["sectionhead"],
+    properties: {
+      level: "-R-",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  image: /* @__PURE__ */ defineRole({
+    role: "image",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  img: /* @__PURE__ */ defineRole({ role: "img", category: "structure", properties: {}, states: {}, name: "----" }),
+  input: /* @__PURE__ */ defineRole({
+    role: "input",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  insertion: /* @__PURE__ */ defineRole({
+    role: "insertion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  landmark: /* @__PURE__ */ defineRole({
+    role: "landmark",
+    category: "abstract",
+    superclasses: ["section"],
+    subclasses: [
+      "banner",
+      "complementary",
+      "contentinfo",
+      "form",
+      "main",
+      "navigation",
+      "region",
+      "search"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  link: /* @__PURE__ */ defineRole({
+    role: "link",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  list: /* @__PURE__ */ defineRole({
+    role: "list",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["directory", "feed"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  listbox: /* @__PURE__ */ defineRole({
+    role: "listbox",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  listitem: /* @__PURE__ */ defineRole({
+    role: "listitem",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["treeitem"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["directory", "list"]
+  }),
+  log: /* @__PURE__ */ defineRole({
+    role: "log",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  main: /* @__PURE__ */ defineRole({
+    role: "main",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  mark: /* @__PURE__ */ defineRole({
+    role: "mark",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  marquee: /* @__PURE__ */ defineRole({
+    role: "marquee",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  math: /* @__PURE__ */ defineRole({
+    role: "math",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menu: /* @__PURE__ */ defineRole({
+    role: "menu",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["menubar"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menubar: /* @__PURE__ */ defineRole({
+    role: "menubar",
+    category: "widget",
+    superclasses: ["menu"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:horizontal",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menuitem: /* @__PURE__ */ defineRole({
+    role: "menuitem",
+    category: "widget",
+    superclasses: ["command"],
+    subclasses: ["menuitemcheckbox", "menuitemradio"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"]
+  }),
+  menuitemcheckbox: /* @__PURE__ */ defineRole({
+    role: "menuitemcheckbox",
+    category: "widget",
+    superclasses: ["menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
+    childrenPresentational: true
+  }),
+  menuitemradio: /* @__PURE__ */ defineRole({
+    role: "menuitemradio",
+    category: "widget",
+    superclasses: ["menuitem"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
+    childrenPresentational: true
+  }),
+  meter: /* @__PURE__ */ defineRole({
+    role: "meter",
+    category: "structure",
+    superclasses: ["range"],
+    properties: {
+      valuenow: "-R-",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  navigation: /* @__PURE__ */ defineRole({
+    role: "navigation",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  none: /* @__PURE__ */ defineRole({
+    role: "none",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  note: /* @__PURE__ */ defineRole({
+    role: "note",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  option: /* @__PURE__ */ defineRole({
+    role: "option",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["treeitem"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["listbox", "group", "listbox"],
+    childrenPresentational: true
+  }),
+  paragraph: /* @__PURE__ */ defineRole({
+    role: "paragraph",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  presentation: /* @__PURE__ */ defineRole({
+    role: "presentation",
+    category: "structure",
+    properties: {},
+    states: {},
+    name: "----"
+  }),
+  progressbar: /* @__PURE__ */ defineRole({
+    role: "progressbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuenow: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  radio: /* @__PURE__ */ defineRole({
+    role: "radio",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  radiogroup: /* @__PURE__ */ defineRole({
+    role: "radiogroup",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A---"
+  }),
+  range: /* @__PURE__ */ defineRole({
+    role: "range",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
+    properties: {
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---",
+      valuetext: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  region: /* @__PURE__ */ defineRole({
+    role: "region",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  roletype: /* @__PURE__ */ defineRole({
+    role: "roletype",
+    category: "abstract",
+    subclasses: ["structure", "widget", "window"],
+    properties: {
+      atomic: "---",
+      braillelabel: "---",
+      brailleroledescription: "---",
+      controls: "---",
+      describedby: "---",
+      description: "---",
+      details: "---",
+      dropeffect: "--D",
+      errormessage: "--D",
+      flowto: "---",
+      haspopup: "--D",
+      keyshortcuts: "---",
+      label: "---",
+      labelledby: "---",
+      live: "---",
+      owns: "---",
+      relevant: "---",
+      roledescription: "---"
+    },
+    states: {
+      busy: "---",
+      current: "---",
+      disabled: "--D",
+      grabbed: "--D",
+      hidden: "---",
+      invalid: "--D"
+    },
+    name: "----"
+  }),
+  row: /* @__PURE__ */ defineRole({
+    role: "row",
+    category: "structure",
+    superclasses: ["group", "widget"],
+    properties: {
+      colindex: "---",
+      level: "---",
+      posinset: "---",
+      rowindex: "---",
+      rowindextext: "---",
+      setsize: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["grid", "table", "treegrid", "rowgroup"]
+  }),
+  rowgroup: /* @__PURE__ */ defineRole({
+    role: "rowgroup",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["grid", "table", "treegrid"]
+  }),
+  rowheader: /* @__PURE__ */ defineRole({
+    role: "rowheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colindex: "I--",
+      colindextext: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowindextext: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  scrollbar: /* @__PURE__ */ defineRole({
+    role: "scrollbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      valuenow: "-R-",
+      orientation: "---:vertical",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  search: /* @__PURE__ */ defineRole({
+    role: "search",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  searchbox: /* @__PURE__ */ defineRole({
+    role: "searchbox",
+    category: "widget",
+    superclasses: ["textbox"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      autocomplete: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiline: "I--",
+      owns: "I--",
+      placeholder: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  section: /* @__PURE__ */ defineRole({
+    role: "section",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: [
+      "alert",
+      "blockquote",
+      "caption",
+      "cell",
+      "code",
+      "definition",
+      "deletion",
+      "emphasis",
+      "figure",
+      "group",
+      "image",
+      "insertion",
+      "landmark",
+      "list",
+      "listitem",
+      "log",
+      "mark",
+      "marquee",
+      "math",
+      "note",
+      "paragraph",
+      "sectionfooter",
+      "sectionheader",
+      "status",
+      "strong",
+      "subscript",
+      "suggestion",
+      "superscript",
+      "table",
+      "tabpanel",
+      "term",
+      "time",
+      "tooltip"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  sectionfooter: /* @__PURE__ */ defineRole({
+    role: "sectionfooter",
+    category: "landmark",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  sectionhead: /* @__PURE__ */ defineRole({
+    role: "sectionhead",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["columnheader", "heading", "rowheader", "tab"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  sectionheader: /* @__PURE__ */ defineRole({
+    role: "sectionheader",
+    category: "landmark",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  select: /* @__PURE__ */ defineRole({
+    role: "select",
+    category: "abstract",
+    superclasses: ["composite", "group"],
+    subclasses: ["listbox", "menu", "radiogroup", "tree"],
+    properties: {
+      orientation: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  separator: /* @__PURE__ */ defineRole({
+    role: "separator",
+    category: "widget",
+    superclasses: ["structure", "widget"],
+    properties: {
+      valuenow: "-R-",
+      orientation: "---:horizontal",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      valuetext: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  slider: /* @__PURE__ */ defineRole({
+    role: "slider",
+    category: "widget",
+    superclasses: ["input", "range"],
+    properties: {
+      valuenow: "-R-",
+      errormessage: "---",
+      haspopup: "---",
+      orientation: "---:horizontal",
+      readonly: "---",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  spinbutton: /* @__PURE__ */ defineRole({
+    role: "spinbutton",
+    category: "widget",
+    superclasses: ["composite", "input", "range"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---",
+      valuetext: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  status: /* @__PURE__ */ defineRole({
+    role: "status",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["timer"],
+    properties: {
+      atomic: "I--:true",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  strong: /* @__PURE__ */ defineRole({
+    role: "strong",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  structure: /* @__PURE__ */ defineRole({
+    role: "structure",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "application",
+      "document",
+      "generic",
+      "none",
+      "range",
+      "rowgroup",
+      "section",
+      "sectionhead",
+      "separator"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  subscript: /* @__PURE__ */ defineRole({
+    role: "subscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  suggestion: /* @__PURE__ */ defineRole({
+    role: "suggestion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  superscript: /* @__PURE__ */ defineRole({
+    role: "superscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  switch: /* @__PURE__ */ defineRole({
+    role: "switch",
+    category: "widget",
+    superclasses: ["checkbox"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  tab: /* @__PURE__ */ defineRole({
+    role: "tab",
+    category: "widget",
+    superclasses: ["sectionhead", "widget"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["tablist"],
+    childrenPresentational: true
+  }),
+  table: /* @__PURE__ */ defineRole({
+    role: "table",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["grid"],
+    properties: {
+      colcount: "---",
+      rowcount: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tablist: /* @__PURE__ */ defineRole({
+    role: "tablist",
+    category: "widget",
+    superclasses: ["composite"],
+    properties: {
+      multiselectable: "---",
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tabpanel: /* @__PURE__ */ defineRole({
+    role: "tabpanel",
+    category: "widget",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  term: /* @__PURE__ */ defineRole({
+    role: "term",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  textbox: /* @__PURE__ */ defineRole({
+    role: "textbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["searchbox"],
+    properties: {
+      activedescendant: "---",
+      autocomplete: "---",
+      errormessage: "---",
+      haspopup: "---",
+      multiline: "---",
+      placeholder: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  time: /* @__PURE__ */ defineRole({
+    role: "time",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  timer: /* @__PURE__ */ defineRole({
+    role: "timer",
+    category: "live",
+    superclasses: ["status"],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  toolbar: /* @__PURE__ */ defineRole({
+    role: "toolbar",
+    category: "structure",
+    superclasses: ["group"],
+    properties: {
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tooltip: /* @__PURE__ */ defineRole({
+    role: "tooltip",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  tree: /* @__PURE__ */ defineRole({
+    role: "tree",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["treegrid"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  treegrid: /* @__PURE__ */ defineRole({
+    role: "treegrid",
+    category: "widget",
+    superclasses: ["grid", "tree"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiselectable: "I--",
+      orientation: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  treeitem: /* @__PURE__ */ defineRole({
+    role: "treeitem",
+    category: "widget",
+    superclasses: ["listitem", "option"],
+    properties: {
+      haspopup: "---",
+      level: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      checked: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["tree", "group", "treeitem"]
+  }),
+  widget: /* @__PURE__ */ defineRole({
+    role: "widget",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "command",
+      "composite",
+      "gridcell",
+      "input",
+      "progressbar",
+      "row",
+      "scrollbar",
+      "separator",
+      "tab"
+    ],
+    properties: {
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  window: /* @__PURE__ */ defineRole({
+    role: "window",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: ["dialog"],
+    properties: {
+      modal: "---",
+      atomic: "I--",
+      braillelabel: "I--",
+      brailleroledescription: "I--",
+      controls: "I--",
+      describedby: "I--",
+      description: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  })
+};
+function isValidRole$1(role) {
+  return Object.hasOwn(value$1, role);
+}
+function getRoleData$1(role) {
+  return isValidRole$1(role) ? value$1[role] : null;
+}
+var aria_1_3_default = value$1;
+var aria_1_2_exports = {};
+__export(aria_1_2_exports, {
+  default: () => aria_1_2_default,
+  getRoleData: () => getRoleData,
+  isValidRole: () => isValidRole
+});
+var value = {
+  alert: /* @__PURE__ */ defineRole({
+    role: "alert",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--:true",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:assertive",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  alertdialog: /* @__PURE__ */ defineRole({
+    role: "alertdialog",
+    category: "window",
+    superclasses: ["alert", "dialog"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  application: /* @__PURE__ */ defineRole({
+    role: "application",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      activedescendant: "---",
+      errormessage: "---",
+      haspopup: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  article: /* @__PURE__ */ defineRole({
+    role: "article",
+    category: "structure",
+    superclasses: ["document"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  banner: /* @__PURE__ */ defineRole({
+    role: "banner",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  blockquote: /* @__PURE__ */ defineRole({
+    role: "blockquote",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  button: /* @__PURE__ */ defineRole({
+    role: "button",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      pressed: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  caption: /* @__PURE__ */ defineRole({
+    role: "caption",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-",
+    requiredParent: ["figure", "grid", "table", "treegrid"]
+  }),
+  cell: /* @__PURE__ */ defineRole({
+    role: "cell",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["columnheader", "gridcell", "rowheader"],
+    properties: {
+      colindex: "---",
+      colspan: "---",
+      rowindex: "---",
+      rowspan: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  checkbox: /* @__PURE__ */ defineRole({
+    role: "checkbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["switch"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  code: /* @__PURE__ */ defineRole({
+    role: "code",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  columnheader: /* @__PURE__ */ defineRole({
+    role: "columnheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      colindex: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  combobox: /* @__PURE__ */ defineRole({
+    role: "combobox",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      controls: "-R-",
+      activedescendant: "---",
+      autocomplete: "---",
+      errormessage: "---",
+      haspopup: "---:listbox",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "-R-",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  command: /* @__PURE__ */ defineRole({
+    role: "command",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["button", "link", "menuitem"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  complementary: /* @__PURE__ */ defineRole({
+    role: "complementary",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  composite: /* @__PURE__ */ defineRole({
+    role: "composite",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["grid", "select", "spinbutton", "tablist"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  contentinfo: /* @__PURE__ */ defineRole({
+    role: "contentinfo",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  definition: /* @__PURE__ */ defineRole({
+    role: "definition",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  deletion: /* @__PURE__ */ defineRole({
+    role: "deletion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  dialog: /* @__PURE__ */ defineRole({
+    role: "dialog",
+    category: "window",
+    superclasses: ["window"],
+    subclasses: ["alertdialog"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      modal: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  directory: /* @__PURE__ */ defineRole({
+    role: "directory",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  document: /* @__PURE__ */ defineRole({
+    role: "document",
+    category: "structure",
+    superclasses: ["structure"],
+    subclasses: ["article"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  emphasis: /* @__PURE__ */ defineRole({
+    role: "emphasis",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  feed: /* @__PURE__ */ defineRole({
+    role: "feed",
+    category: "structure",
+    superclasses: ["list"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  figure: /* @__PURE__ */ defineRole({
+    role: "figure",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  form: /* @__PURE__ */ defineRole({
+    role: "form",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  generic: /* @__PURE__ */ defineRole({
+    role: "generic",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  grid: /* @__PURE__ */ defineRole({
+    role: "grid",
+    category: "widget",
+    superclasses: ["composite", "table"],
+    subclasses: ["treegrid"],
+    properties: {
+      multiselectable: "---",
+      readonly: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  gridcell: /* @__PURE__ */ defineRole({
+    role: "gridcell",
+    category: "widget",
+    superclasses: ["cell", "widget"],
+    subclasses: ["columnheader", "rowheader"],
+    properties: {
+      errormessage: "---",
+      haspopup: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      colindex: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      invalid: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "AC--",
+    requiredParent: ["row"]
+  }),
+  group: /* @__PURE__ */ defineRole({
+    role: "group",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["row", "select", "toolbar"],
+    properties: {
+      activedescendant: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  heading: /* @__PURE__ */ defineRole({
+    role: "heading",
+    category: "structure",
+    superclasses: ["sectionhead"],
+    properties: {
+      level: "-R-",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  img: /* @__PURE__ */ defineRole({
+    role: "img",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  input: /* @__PURE__ */ defineRole({
+    role: "input",
+    category: "abstract",
+    superclasses: ["widget"],
+    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  insertion: /* @__PURE__ */ defineRole({
+    role: "insertion",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  landmark: /* @__PURE__ */ defineRole({
+    role: "landmark",
+    category: "abstract",
+    superclasses: ["section"],
+    subclasses: [
+      "banner",
+      "complementary",
+      "contentinfo",
+      "form",
+      "main",
+      "navigation",
+      "region",
+      "search"
+    ],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  link: /* @__PURE__ */ defineRole({
+    role: "link",
+    category: "widget",
+    superclasses: ["command"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  list: /* @__PURE__ */ defineRole({
+    role: "list",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["directory", "feed"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  listbox: /* @__PURE__ */ defineRole({
+    role: "listbox",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "---",
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  listitem: /* @__PURE__ */ defineRole({
+    role: "listitem",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["treeitem"],
+    properties: {
+      level: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["directory", "list"]
+  }),
+  log: /* @__PURE__ */ defineRole({
+    role: "log",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  main: /* @__PURE__ */ defineRole({
+    role: "main",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  marquee: /* @__PURE__ */ defineRole({
+    role: "marquee",
+    category: "live",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  math: /* @__PURE__ */ defineRole({
+    role: "math",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  meter: /* @__PURE__ */ defineRole({
+    role: "meter",
+    category: "structure",
+    superclasses: ["range"],
+    properties: {
+      valuenow: "-R-",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  menu: /* @__PURE__ */ defineRole({
+    role: "menu",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["menubar"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menubar: /* @__PURE__ */ defineRole({
+    role: "menubar",
+    category: "widget",
+    superclasses: ["menu"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:horizontal",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  menuitem: /* @__PURE__ */ defineRole({
+    role: "menuitem",
+    category: "widget",
+    superclasses: ["command"],
+    subclasses: ["menuitemcheckbox"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["group", "menu", "menubar"]
+  }),
+  menuitemcheckbox: /* @__PURE__ */ defineRole({
+    role: "menuitemcheckbox",
+    category: "widget",
+    superclasses: ["menuitem"],
+    subclasses: ["menuitemradio"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["group", "menu", "menubar"],
+    childrenPresentational: true
+  }),
+  menuitemradio: /* @__PURE__ */ defineRole({
+    role: "menuitemradio",
+    category: "widget",
+    superclasses: ["menuitemcheckbox"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      busy: "I--",
+      checked: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["group", "menu", "menubar"],
+    childrenPresentational: true
+  }),
+  navigation: /* @__PURE__ */ defineRole({
+    role: "navigation",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  none: /* @__PURE__ */ defineRole({
+    role: "none",
+    category: "structure",
+    properties: {},
+    states: {},
+    name: "----"
+  }),
+  note: /* @__PURE__ */ defineRole({
+    role: "note",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  option: /* @__PURE__ */ defineRole({
+    role: "option",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["treeitem"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      selected: "-R-",
+      checked: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    requiredParent: ["group", "listbox"],
+    childrenPresentational: true
+  }),
+  paragraph: /* @__PURE__ */ defineRole({
+    role: "paragraph",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  presentation: /* @__PURE__ */ defineRole({
+    role: "presentation",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  progressbar: /* @__PURE__ */ defineRole({
+    role: "progressbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuemax: "I--:100",
+      valuemin: "I--:0",
+      valuenow: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  radio: /* @__PURE__ */ defineRole({
+    role: "radio",
+    category: "widget",
+    superclasses: ["input"],
+    properties: {
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  radiogroup: /* @__PURE__ */ defineRole({
+    role: "radiogroup",
+    category: "widget",
+    superclasses: ["select"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  range: /* @__PURE__ */ defineRole({
+    role: "range",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
+    properties: {
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---",
+      valuetext: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  region: /* @__PURE__ */ defineRole({
+    role: "region",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  roletype: /* @__PURE__ */ defineRole({
+    role: "roletype",
+    category: "abstract",
+    subclasses: ["structure", "widget", "window"],
+    properties: {
+      atomic: "---",
+      controls: "---",
+      describedby: "---",
+      details: "---",
+      dropeffect: "--D",
+      errormessage: "--D",
+      flowto: "---",
+      haspopup: "--D",
+      keyshortcuts: "---",
+      label: "---",
+      labelledby: "---",
+      live: "---",
+      owns: "---",
+      relevant: "---",
+      roledescription: "---"
+    },
+    states: {
+      busy: "---",
+      current: "---",
+      disabled: "--D",
+      grabbed: "--D",
+      hidden: "---",
+      invalid: "--D"
+    },
+    name: "----"
+  }),
+  row: /* @__PURE__ */ defineRole({
+    role: "row",
+    category: "structure",
+    superclasses: ["group", "widget"],
+    properties: {
+      colindex: "---",
+      level: "---",
+      posinset: "---",
+      rowindex: "---",
+      setsize: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["grid", "rowgroup", "table", "treegrid"]
+  }),
+  rowgroup: /* @__PURE__ */ defineRole({
+    role: "rowgroup",
+    category: "structure",
+    superclasses: ["structure"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    requiredParent: ["grid", "table", "treegrid"]
+  }),
+  rowheader: /* @__PURE__ */ defineRole({
+    role: "rowheader",
+    category: "structure",
+    superclasses: ["cell", "gridcell", "sectionhead"],
+    properties: {
+      sort: "---",
+      atomic: "I--",
+      colindex: "I--",
+      colspan: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowindex: "I--",
+      rowspan: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["row"]
+  }),
+  scrollbar: /* @__PURE__ */ defineRole({
+    role: "scrollbar",
+    category: "widget",
+    superclasses: ["range", "widget"],
+    properties: {
+      controls: "-R-",
+      valuenow: "-R-",
+      orientation: "---:vertical",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      atomic: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  search: /* @__PURE__ */ defineRole({
+    role: "search",
+    category: "landmark",
+    superclasses: ["landmark"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  searchbox: /* @__PURE__ */ defineRole({
+    role: "searchbox",
+    category: "widget",
+    superclasses: ["textbox"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      autocomplete: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiline: "I--",
+      owns: "I--",
+      placeholder: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  section: /* @__PURE__ */ defineRole({
+    role: "section",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: [
+      "alert",
+      "blockquote",
+      "caption",
+      "cell",
+      "code",
+      "definition",
+      "deletion",
+      "emphasis",
+      "figure",
+      "group",
+      "img",
+      "insertion",
+      "landmark",
+      "list",
+      "listitem",
+      "log",
+      "marquee",
+      "math",
+      "note",
+      "paragraph",
+      "status",
+      "strong",
+      "subscript",
+      "superscript",
+      "table",
+      "tabpanel",
+      "term",
+      "time",
+      "tooltip"
+    ],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  sectionhead: /* @__PURE__ */ defineRole({
+    role: "sectionhead",
+    category: "abstract",
+    superclasses: ["structure"],
+    subclasses: ["columnheader", "heading", "rowheader", "tab"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--"
+  }),
+  select: /* @__PURE__ */ defineRole({
+    role: "select",
+    category: "abstract",
+    superclasses: ["composite", "group"],
+    subclasses: ["listbox", "menu", "radiogroup", "tree"],
+    properties: {
+      orientation: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  separator: /* @__PURE__ */ defineRole({
+    role: "separator",
+    category: "widget",
+    superclasses: ["structure", "widget"],
+    properties: {
+      valuenow: "-R-",
+      orientation: "---:horizontal",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      valuetext: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---",
+    childrenPresentational: true
+  }),
+  slider: /* @__PURE__ */ defineRole({
+    role: "slider",
+    category: "widget",
+    superclasses: ["input", "range"],
+    properties: {
+      valuenow: "-R-",
+      errormessage: "---",
+      haspopup: "---",
+      orientation: "---:horizontal",
+      readonly: "---",
+      valuemax: "---:100",
+      valuemin: "---:0",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      valuetext: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R",
+    childrenPresentational: true
+  }),
+  spinbutton: /* @__PURE__ */ defineRole({
+    role: "spinbutton",
+    category: "widget",
+    superclasses: ["composite", "input", "range"],
+    properties: {
+      errormessage: "---",
+      readonly: "---",
+      required: "---",
+      valuemax: "---",
+      valuemin: "---",
+      valuenow: "---:0",
+      valuetext: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  status: /* @__PURE__ */ defineRole({
+    role: "status",
+    category: "live",
+    superclasses: ["section"],
+    subclasses: ["timer"],
+    properties: {
+      atomic: "I--:true",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--:polite",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  strong: /* @__PURE__ */ defineRole({
+    role: "strong",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  structure: /* @__PURE__ */ defineRole({
+    role: "structure",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "application",
+      "document",
+      "generic",
+      "presentation",
+      "range",
+      "rowgroup",
+      "section",
+      "sectionhead",
+      "separator"
+    ],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  subscript: /* @__PURE__ */ defineRole({
+    role: "subscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  superscript: /* @__PURE__ */ defineRole({
+    role: "superscript",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "--P-"
+  }),
+  switch: /* @__PURE__ */ defineRole({
+    role: "switch",
+    category: "widget",
+    superclasses: ["checkbox"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      checked: "-R-",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      expanded: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "AC-R",
+    childrenPresentational: true
+  }),
+  tab: /* @__PURE__ */ defineRole({
+    role: "tab",
+    category: "widget",
+    superclasses: ["sectionhead", "widget"],
+    properties: {
+      haspopup: "---",
+      posinset: "---",
+      setsize: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      disabled: "---",
+      expanded: "---",
+      selected: "---",
+      busy: "I--",
+      current: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC--",
+    requiredParent: ["tablist"],
+    childrenPresentational: true
+  }),
+  table: /* @__PURE__ */ defineRole({
+    role: "table",
+    category: "structure",
+    superclasses: ["section"],
+    subclasses: ["grid"],
+    properties: {
+      colcount: "---",
+      rowcount: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  tablist: /* @__PURE__ */ defineRole({
+    role: "tablist",
+    category: "widget",
+    superclasses: ["composite"],
+    properties: {
+      multiselectable: "---",
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tabpanel: /* @__PURE__ */ defineRole({
+    role: "tabpanel",
+    category: "widget",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A--R"
+  }),
+  term: /* @__PURE__ */ defineRole({
+    role: "term",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  textbox: /* @__PURE__ */ defineRole({
+    role: "textbox",
+    category: "widget",
+    superclasses: ["input"],
+    subclasses: ["searchbox"],
+    properties: {
+      activedescendant: "---",
+      autocomplete: "---",
+      errormessage: "---",
+      haspopup: "---",
+      multiline: "---",
+      placeholder: "---",
+      readonly: "---",
+      required: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  time: /* @__PURE__ */ defineRole({
+    role: "time",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  timer: /* @__PURE__ */ defineRole({
+    role: "timer",
+    category: "live",
+    superclasses: ["status"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  toolbar: /* @__PURE__ */ defineRole({
+    role: "toolbar",
+    category: "structure",
+    superclasses: ["group"],
+    properties: {
+      orientation: "---:horizontal",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  }),
+  tooltip: /* @__PURE__ */ defineRole({
+    role: "tooltip",
+    category: "structure",
+    superclasses: ["section"],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "AC-R"
+  }),
+  tree: /* @__PURE__ */ defineRole({
+    role: "tree",
+    category: "widget",
+    superclasses: ["select"],
+    subclasses: ["treegrid"],
+    properties: {
+      errormessage: "---",
+      multiselectable: "---",
+      required: "---",
+      activedescendant: "I--",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      orientation: "I--:vertical",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      invalid: "---",
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--"
+    },
+    name: "A--R"
+  }),
+  treegrid: /* @__PURE__ */ defineRole({
+    role: "treegrid",
+    category: "widget",
+    superclasses: ["grid", "tree"],
+    properties: {
+      activedescendant: "I--",
+      atomic: "I--",
+      colcount: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I--",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      multiselectable: "I--",
+      orientation: "I--",
+      owns: "I--",
+      readonly: "I--",
+      relevant: "I--",
+      required: "I--",
+      roledescription: "I--",
+      rowcount: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I--"
+    },
+    name: "A--R"
+  }),
+  treeitem: /* @__PURE__ */ defineRole({
+    role: "treeitem",
+    category: "widget",
+    superclasses: ["listitem", "option"],
+    properties: {
+      haspopup: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      level: "I--",
+      live: "I--",
+      owns: "I--",
+      posinset: "I--",
+      relevant: "I--",
+      roledescription: "I--",
+      setsize: "I--"
+    },
+    states: {
+      expanded: "---",
+      busy: "I--",
+      checked: "I--",
+      current: "I--",
+      disabled: "I--",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D",
+      selected: "I--"
+    },
+    name: "AC-R",
+    requiredParent: ["group", "tree"]
+  }),
+  widget: /* @__PURE__ */ defineRole({
+    role: "widget",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: [
+      "command",
+      "composite",
+      "gridcell",
+      "input",
+      "progressbar",
+      "row",
+      "scrollbar",
+      "separator",
+      "tab"
+    ],
+    properties: {
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "----"
+  }),
+  window: /* @__PURE__ */ defineRole({
+    role: "window",
+    category: "abstract",
+    superclasses: ["roletype"],
+    subclasses: ["dialog"],
+    properties: {
+      modal: "---",
+      atomic: "I--",
+      controls: "I--",
+      describedby: "I--",
+      details: "I--",
+      dropeffect: "I-D",
+      errormessage: "I-D",
+      flowto: "I--",
+      haspopup: "I-D",
+      keyshortcuts: "I--",
+      label: "I--",
+      labelledby: "I--",
+      live: "I--",
+      owns: "I--",
+      relevant: "I--",
+      roledescription: "I--"
+    },
+    states: {
+      busy: "I--",
+      current: "I--",
+      disabled: "I-D",
+      grabbed: "I-D",
+      hidden: "I--",
+      invalid: "I-D"
+    },
+    name: "A---"
+  })
+};
+function isValidRole(role) {
+  return Object.hasOwn(value, role);
+}
+function getRoleData(role) {
+  return isValidRole(role) ? value[role] : null;
+}
+var aria_1_2_default = value;
+function getAriaData(version2) {
+  switch (version2) {
+    case "latest":
+      return aria_latest_exports;
+    case "1.3":
+      return aria_1_3_exports;
+    case "1.2":
+      return aria_1_2_exports;
+    /* v8 ignore next -- should not happen */
+    default:
+      throw new Error(`Unsupported ARIA version: "${version2}"`);
+  }
+}
 var Node = {
   ELEMENT_NODE: 1,
   TEXT_NODE: 3,
@@ -23901,6 +34399,29 @@ var DOMTokenList = class extends Array {
     }
   }
 };
+function resolveImplicitRole(element, getRoleData2) {
+  const implicitRole = element.meta?.aria.implicitRole(element._adapter);
+  const data = implicitRole ? getRoleData2(implicitRole) : null;
+  return data ? { data, explicit: false } : null;
+}
+function resolveAriaRole(element, getRoleData2) {
+  const { role } = element;
+  if (role instanceof DynamicValue) {
+    return null;
+  }
+  const explicit = element.hasAttribute("role");
+  const tokens = new DOMTokenList(role, null);
+  if (explicit && tokens.length === 0) {
+    return resolveImplicitRole(element, getRoleData2);
+  }
+  for (const token of tokens) {
+    const data = getRoleData2(token.toLowerCase());
+    if (data && data.category !== "abstract") {
+      return { data, explicit };
+    }
+  }
+  return null;
+}
 var Combinator = /* @__PURE__ */ ((Combinator2) => {
   Combinator2[Combinator2["DESCENDANT"] = 1] = "DESCENDANT";
   Combinator2[Combinator2["CHILD"] = 2] = "CHILD";
@@ -24427,6 +34948,7 @@ var TextNode = class extends DOMNode {
 };
 var CHILD_ELEMENTS = /* @__PURE__ */ Symbol("childElements");
 var ROLE = /* @__PURE__ */ Symbol("role");
+var NOMINAL_ROLE = /* @__PURE__ */ Symbol("nominalRole");
 var TABINDEX = /* @__PURE__ */ Symbol("tabindex");
 function isElementNode(node) {
   return node?.nodeType === Node.ELEMENT_NODE;
@@ -24462,6 +34984,7 @@ var HtmlElement = class _HtmlElement extends DOMNode {
   _ownerDocument;
   _endTagLocation;
   _implicit;
+  ariaData;
   /** @internal */
   _adapter;
   constructor(details) {
@@ -24471,7 +34994,8 @@ var HtmlElement = class _HtmlElement extends DOMNode {
       parent: parent2 = null,
       closed = Node.CLOSED_END_TAG,
       meta = null,
-      location
+      location,
+      aria
     } = details;
     super(nodeType, tagName, location);
     if (isInvalidTagName(tagName)) {
@@ -24488,6 +35012,7 @@ var HtmlElement = class _HtmlElement extends DOMNode {
     this._ownerDocument = null;
     this._endTagLocation = null;
     this._implicit = false;
+    this.ariaData = aria;
     this._adapter = createAdapter(this);
     if (!parent2) {
       return;
@@ -24499,38 +35024,31 @@ var HtmlElement = class _HtmlElement extends DOMNode {
       cur = cur.parent;
     }
   }
-  /**
-   * Manually create a new element. This is primary useful for test-cases. While
-   * the API is public it is not meant for general consumption and is not
-   * guaranteed to be stable across versions.
-   *
-   * Use at your own risk. Prefer to use [[Parser]] to parse a string of markup
-   * instead.
-   *
-   * @public
-   * @since 8.22.0
-   * @param tagName - Element tagname.
-   * @param location - Element location.
-   * @param details - Additional element details.
-   */
   static createElement(tagName, location, details = {}) {
-    const { closed = Node.CLOSED_END_TAG, meta = null, parent: parent2 = null } = details;
+    const {
+      closed = Node.CLOSED_END_TAG,
+      meta = null,
+      parent: parent2 = null,
+      aria = getAriaData("1.2")
+    } = details;
     return new _HtmlElement({
       nodeType: Node.ELEMENT_NODE,
       tagName,
       parent: parent2,
       closed,
       meta,
-      location
+      location,
+      aria
     });
   }
   /**
    * @internal
    */
-  static rootNode(location) {
+  static rootNode(location, aria) {
     const root = new _HtmlElement({
       nodeType: Node.DOCUMENT_NODE,
-      location
+      location,
+      aria
     });
     root.setAnnotation("#document");
     return root;
@@ -24538,9 +35056,11 @@ var HtmlElement = class _HtmlElement extends DOMNode {
   /**
    * @internal
    *
-   * @param namespace - If given it is appended to the tagName.
+   * @param options - `aria` is the ARIA data module for the configured ARIA
+   * version, `namespace` is appended to the tagName if given.
    */
-  static fromTokens(startToken, endToken, parent2, metaTable, namespace = "") {
+  static fromTokens(startToken, endToken, parent2, metaTable, options) {
+    const { aria, namespace = "" } = options;
     const name = startToken.data[2];
     if (!name) {
       throw new Error("tagName cannot be empty");
@@ -24556,7 +35076,8 @@ var HtmlElement = class _HtmlElement extends DOMNode {
       parent: open ? parent2 : null,
       closed,
       meta,
-      location
+      location,
+      aria
     });
   }
   /**
@@ -24793,6 +35314,40 @@ var HtmlElement = class _HtmlElement extends DOMNode {
       return this.cacheSet(ROLE, implicitRole);
     }
     return this.cacheSet(ROLE, null);
+  }
+  /**
+   * Get the nominal ARIA role for this element, resolved from the role
+   * tokens supported by the configured ARIA specification.
+   *
+   * Unlike {@link HtmlElement.role} this resolves the role against the
+   * configured ARIA specification:
+   *
+   * - When the `role` attribute holds multiple tokens the first role defined in
+   *   the specification is used (fallback roles).
+   * - Abstract and unknown roles are skipped.
+   * - An empty, whitespace-only or valueless `role` attribute falls back to the
+   *   implicit role.
+   *
+   * Role conflicts are not resolved: `role="presentation"` or `role="none"` is
+   * returned as-is even when the element is focusable or has global ARIA
+   * attributes (where user agents would ignore the presentational role and
+   * use the implicit role instead). Callers needing this must handle it
+   * themselves.
+   *
+   * Returns `null` when the role cannot be fully determined, e.g. when the
+   * `role` attribute is dynamic, when no valid role is present or when the
+   * element has neither an explicit nor an implicit role.
+   *
+   * @public
+   * @since 11.27.0
+   */
+  get nominalRole() {
+    const cached = this.cacheGet(NOMINAL_ROLE);
+    if (cached !== void 0) {
+      return cached;
+    }
+    const resolved = resolveAriaRole(this, (role) => this.ariaData.getRoleData(role));
+    return this.cacheSet(NOMINAL_ROLE, resolved?.data.role ?? null);
   }
   /**
    * Set annotation for this element.
@@ -25150,8 +35705,8 @@ var DOMTree = class {
   /**
    * @internal
    */
-  constructor(location) {
-    this.root = HtmlElement.rootNode(location);
+  constructor(location, aria) {
+    this.root = HtmlElement.rootNode(location, aria);
     this.active = this.root;
     this.doctype = null;
     this._readyState = "loading";
@@ -25488,44 +36043,83 @@ function parseSeverity(value2) {
       throw new Error(`Invalid severity "${String(value2)}"`);
   }
 }
-var cacheKey = /* @__PURE__ */ Symbol("aria-naming");
+var cacheKeyLegacy = /* @__PURE__ */ Symbol("aria-naming-legacy");
+var cacheKeyData = /* @__PURE__ */ Symbol("aria-naming");
 var defaultValue = "allowed";
-var prohibitedRoles = /* @__PURE__ */ new Set([
-  "caption",
-  "code",
-  "deletion",
-  "emphasis",
-  "generic",
-  "insertion",
-  "paragraph",
-  "presentation",
-  "strong",
-  "subscript",
-  "superscript"
-]);
-function byRole(role) {
-  return prohibitedRoles.has(role) ? "prohibited" : "allowed";
+var presentationalRoles = ["none", "presentation"];
+function byRoleData(aria, role) {
+  const candidates = presentationalRoles.includes(role) ? presentationalRoles : [role];
+  const data = candidates.map((it) => aria.getRoleData(it)).filter((it) => it !== null);
+  if (data.length === 0) {
+    return null;
+  }
+  return data.some((it) => it.name.prohibited) ? "prohibited" : "allowed";
 }
 function byMeta(element, meta) {
   return meta.aria.naming(element._adapter);
 }
-function ariaNaming(element) {
-  const cached = element.cacheGet(cacheKey);
+function ariaNaming(element, aria) {
+  const key = aria ? cacheKeyData : cacheKeyLegacy;
+  const cached = element.cacheGet(key);
   if (cached) {
     return cached;
   }
+  return element.cacheSet(key, computeNaming(element, aria));
+}
+function computeNaming(element, aria) {
   const role = element.getAttribute("role")?.value;
-  if (role) {
-    if (role instanceof DynamicValue) {
-      return element.cacheSet(cacheKey, defaultValue);
+  if (role instanceof DynamicValue) {
+    return defaultValue;
+  }
+  if (role && role.trim() !== "") {
+    const { nominalRole } = element;
+    if (nominalRole) {
+      const result = byRoleData(aria ?? getAriaData("1.2"), nominalRole);
+      if (result) {
+        return result;
+      }
     }
-    return element.cacheSet(cacheKey, byRole(role));
   }
   const meta = element.meta;
   if (!meta) {
-    return element.cacheSet(cacheKey, defaultValue);
+    return defaultValue;
   }
-  return element.cacheSet(cacheKey, byMeta(element, meta));
+  return byMeta(element, meta);
+}
+function getKnownAriaAttributes(roles2) {
+  const result = /* @__PURE__ */ new Set();
+  for (const role of roles2) {
+    for (const key of Object.keys(role.properties)) {
+      result.add(key);
+    }
+    for (const key of Object.keys(role.states)) {
+      result.add(key);
+    }
+  }
+  return result;
+}
+function getAriaAttributeData(role, attribute) {
+  return role.properties[attribute] ?? role.states[attribute];
+}
+var baseUrl = {
+  "1.2": "https://www.w3.org/TR/wai-aria-1.2/",
+  "1.3": "https://www.w3.org/TR/wai-aria-1.3/",
+  latest: "https://w3c.github.io/aria/"
+};
+var title = {
+  "1.2": "WAI-ARIA 1.2",
+  "1.3": "WAI-ARIA 1.3",
+  latest: "the latest WAI-ARIA editor's draft"
+};
+function ariaSpecificationUrl(version2, anchor) {
+  const url = baseUrl[version2];
+  return anchor ? `${url}#${anchor}` : url;
+}
+function ariaVersionTag(version2) {
+  return `aria-${version2}`;
+}
+function ariaVersionTitle(version2) {
+  return title[version2];
 }
 var FOREIGN_CACHE = Symbol(isForeign.name);
 function isForeign(node) {
@@ -25710,8 +36304,8 @@ function isPresentation(node) {
   if (tabindex) {
     return node.cacheSet(ROLE_PRESENTATION_CACHE, false);
   }
-  const role = node.getAttribute("role");
-  if (role && (role.value === "presentation" || role.value === "none")) {
+  const role = node.hasAttribute("role") ? node.nominalRole : null;
+  if (role === "presentation" || role === "none") {
     return node.cacheSet(ROLE_PRESENTATION_CACHE, true);
   }
   return node.cacheSet(ROLE_PRESENTATION_CACHE, false);
@@ -25745,27 +36339,27 @@ function isSpecialEmpty(node) {
 }
 function classifyNodeText(node, options = {}) {
   const { accessible = false, ignoreHiddenRoot = false } = options;
-  const cacheKey2 = getCachekey(options);
-  if (node.cacheExists(cacheKey2)) {
-    return node.cacheGet(cacheKey2);
+  const cacheKey = getCachekey(options);
+  if (node.cacheExists(cacheKey)) {
+    return node.cacheGet(cacheKey);
   }
   if (!ignoreHiddenRoot && isHTMLHidden(node)) {
     return node.cacheSet(
-      cacheKey2,
+      cacheKey,
       0
       /* EMPTY_TEXT */
     );
   }
   if (!ignoreHiddenRoot && accessible && isAriaHidden(node)) {
     return node.cacheSet(
-      cacheKey2,
+      cacheKey,
       0
       /* EMPTY_TEXT */
     );
   }
   if (isSpecialEmpty(node)) {
     return node.cacheSet(
-      cacheKey2,
+      cacheKey,
       0
       /* EMPTY_TEXT */
     );
@@ -25775,20 +36369,20 @@ function classifyNodeText(node, options = {}) {
   });
   if (text.some((cur) => cur.isDynamic)) {
     return node.cacheSet(
-      cacheKey2,
+      cacheKey,
       1
       /* DYNAMIC_TEXT */
     );
   }
   if (text.some((cur) => /\S/.exec(cur.textContent) !== null)) {
     return node.cacheSet(
-      cacheKey2,
+      cacheKey,
       2
       /* STATIC_TEXT */
     );
   }
   return node.cacheSet(
-    cacheKey2,
+    cacheKey,
     0
     /* EMPTY_TEXT */
   );
@@ -25832,6 +36426,10 @@ function hasAriaLabel(node) {
     return false;
   }
   return label.isDynamic || label.value.toString() !== "";
+}
+function hasExplicitRole(element) {
+  const value2 = element.getAttributeValue("role");
+  return value2 !== null && value2.trim() !== "";
 }
 function partition(values2, predicate) {
   const initial = [[], []];
@@ -25947,6 +36545,15 @@ var Rule = class {
    */
   getAriaVersion() {
     return this.ariaVersion;
+  }
+  /**
+   * Get the configured ARIA data.
+   *
+   * @internal
+   * @returns The ARIA data module for the configured ARIA version.
+   */
+  getAriaData() {
+    return this.ariaData;
   }
   /**
    * Check if an ARIA role is defined in the configured specification version.
@@ -26582,6 +37189,65 @@ var AreaAlt = class extends Rule {
     return target.is("map");
   }
 };
+var ignored = /* @__PURE__ */ new Set(["aria-label", "aria-labelledby"]);
+var AriaAllowedAttr = class extends Rule {
+  documentation(context) {
+    const { attribute, role, explicit, tagName } = context;
+    const ariaVersion = this.getAriaVersion();
+    const title2 = ariaVersionTitle(ariaVersion);
+    const roleUrl = ariaSpecificationUrl(ariaVersion, role);
+    const attributeUrl = ariaSpecificationUrl(ariaVersion, attribute);
+    const roleDescription = explicit ? `the [\`${role}\`](${roleUrl}) role set with the \`role\` attribute` : `the implicit [\`${role}\`](${roleUrl}) role of \`<${tagName}>\``;
+    return {
+      description: [
+        `The \`${attribute}\` attribute is not supported by ${roleDescription} when configured with ${title2}.`,
+        "",
+        `Each WAI-ARIA role defines which states and properties it supports, see the [definition of \`${attribute}\`](${attributeUrl}) for the roles it can be used on.`,
+        "",
+        `Either remove the attribute or use a role which supports \`${attribute}\`.`
+      ].join("\n"),
+      url: "https://html-validate.org/rules/aria-allowed-attr.html"
+    };
+  }
+  setup() {
+    const known = getKnownAriaAttributes(this.getAriaRoles());
+    const tag = ariaVersionTag(this.getAriaVersion());
+    this.on("element:ready", (event) => {
+      const { target } = event;
+      const attributes = target.attributes.filter((attr) => {
+        const key = attr.key.toLowerCase();
+        return known.has(key) && !ignored.has(key);
+      });
+      if (attributes.length === 0) {
+        return;
+      }
+      const role = target.nominalRole;
+      const data = role ? this.getAriaRoleData(role) : null;
+      if (!data) {
+        return;
+      }
+      const explicit = hasExplicitRole(target);
+      for (const attr of attributes) {
+        const key = attr.key.toLowerCase();
+        if (getAriaAttributeData(data, key)) {
+          continue;
+        }
+        const context = {
+          attribute: key,
+          role: data.role,
+          explicit,
+          tagName: target.tagName
+        };
+        this.report({
+          node: target,
+          message: `"${key}" is not supported on role "${data.role}" (${tag})`,
+          location: attr.keyLocation,
+          context
+        });
+      }
+    });
+  }
+};
 var AriaHiddenBody = class extends Rule {
   static fixable = true;
   documentation() {
@@ -26775,7 +37441,7 @@ var AriaLabelMisuse = class extends Rule {
     if (isValidUsage(target, meta)) {
       return;
     }
-    const allowsNaming = ariaNaming(target) === "allowed";
+    const allowsNaming = ariaNaming(target, this.getAriaData()) === "allowed";
     if (allowsNaming && this.options.allowAnyNamable) {
       return;
     }
@@ -28435,6 +39101,7 @@ function parseDirectiveData(directive) {
 var Parser2 = class {
   event;
   metaTable;
+  ariaData;
   currentNamespace = "";
   dom;
   /**
@@ -28447,6 +39114,7 @@ var Parser2 = class {
     this.event = new EventHandler();
     this.dom = null;
     this.metaTable = config2.getMetaTable();
+    this.ariaData = config2.getAriaData();
   }
   /**
    * Parse HTML markup.
@@ -28468,13 +39136,14 @@ var Parser2 = class {
     this.trigger("parse:begin", {
       location: null
     });
-    this.dom = new DOMTree({
+    const treeLocation = {
       filename: source.filename,
       offset: source.offset,
       line: source.line,
       column: source.column,
       size: 0
-    });
+    };
+    this.dom = new DOMTree(treeLocation, this.ariaData);
     this.trigger("dom:load", {
       source,
       location: null
@@ -28612,7 +39281,8 @@ var Parser2 = class {
         const element = HtmlElement.createElement(entry.open, token.location, {
           closed: Node.CLOSED_OPEN,
           meta: intermediaryMeta,
-          parent: parent2
+          parent: parent2,
+          aria: this.ariaData
         });
         element._setImplicit(true);
         return element;
@@ -28688,13 +39358,10 @@ var Parser2 = class {
     }
     const implicitParent = isStartTag ? this.peekImplicitOpen(startToken, baseParent) : null;
     const parent2 = implicitParent ?? baseParent;
-    const node = HtmlElement.fromTokens(
-      startToken,
-      endToken,
-      parent2,
-      this.metaTable,
-      this.currentNamespace
-    );
+    const node = HtmlElement.fromTokens(startToken, endToken, parent2, this.metaTable, {
+      aria: this.ariaData,
+      namespace: this.currentNamespace
+    });
     const isClosing = !isStartTag || node.closed !== Node.CLOSED_OPEN;
     const isForeign2 = node.meta?.foreign;
     while (this.closeOptional(startToken)) {
@@ -28777,18 +39444,17 @@ var Parser2 = class {
     }
   }
   processElement(node, source) {
-    node.cacheEnable();
-    if (!source.hooks?.processElement) {
-      return;
+    const processElement = source.hooks?.processElement;
+    if (processElement) {
+      const metaTable = this.metaTable;
+      const context = {
+        getMetaFor(tagName) {
+          return metaTable.getMetaFor(tagName);
+        }
+      };
+      processElement.call(context, node);
     }
-    const processElement = source.hooks.processElement;
-    const metaTable = this.metaTable;
-    const context = {
-      getMetaFor(tagName) {
-        return metaTable.getMetaFor(tagName);
-      }
-    };
-    processElement.call(context, node);
+    node.cacheEnable();
   }
   /**
    * Discard tokens until the end tag for the foreign element is found.
@@ -28830,7 +39496,9 @@ var Parser2 = class {
       return;
     }
     const active = this.dom.getActive();
-    const node = HtmlElement.fromTokens(startToken, endToken, active, this.metaTable);
+    const node = HtmlElement.fromTokens(startToken, endToken, active, this.metaTable, {
+      aria: this.ariaData
+    });
     active._setEndTagLocation(sliceLocation(startToken.location, 2));
     this.closeElement(source, node, active, endToken.location);
     this.dom.popActive();
@@ -31155,8 +41823,8 @@ function hasAccessibleName(current) {
 function isIgnored(node) {
   if (node.is("input")) {
     const type2 = node.getAttributeValue("type")?.toLowerCase();
-    const ignored = ["hidden", "submit", "reset", "button"];
-    return Boolean(type2 && ignored.includes(type2));
+    const ignored2 = ["hidden", "submit", "reset", "button"];
+    return Boolean(type2 && ignored2.includes(type2));
   }
   return false;
 }
@@ -31554,11 +42222,6 @@ var NamePattern = class extends BasePatternRule {
     });
   }
 };
-var ariaSpecificationUrl = {
-  "1.2": "https://www.w3.org/TR/wai-aria-1.2/#abstract_roles",
-  "1.3": "https://www.w3.org/TR/wai-aria-1.3/#abstract_roles",
-  latest: "https://w3c.github.io/aria/#abstract_roles"
-};
 function isRelevant$3(event) {
   return event.key === "role";
 }
@@ -31566,7 +42229,7 @@ var NoAbstractRole = class extends Rule {
   documentation(context) {
     const ariaVersion = this.getAriaVersion();
     const abstractRoles = this.getAriaRoles((role) => role.category === "abstract");
-    const url = ariaSpecificationUrl[ariaVersion];
+    const url = ariaSpecificationUrl(ariaVersion, "abstract_roles");
     return {
       description: [
         `Role \`"${context.role}"\` is abstract and must not be used.`,
@@ -31689,6 +42352,68 @@ var NoConditionalComment = class extends Rule {
         message: "Use of conditional comments are deprecated",
         location: event.location
       });
+    });
+  }
+};
+var NoDeprecatedAriaAttr = class extends Rule {
+  documentation(context) {
+    const { attribute, kind, role, explicit, tagName } = context;
+    const ariaVersion = this.getAriaVersion();
+    const title2 = ariaVersionTitle(ariaVersion);
+    const roleUrl = ariaSpecificationUrl(ariaVersion, role);
+    const attributeUrl = ariaSpecificationUrl(ariaVersion, attribute);
+    const deprecatedUrl = ariaSpecificationUrl(ariaVersion, "deprecated");
+    const roleDescription = explicit ? `the [\`${role}\`](${roleUrl}) role set with the \`role\` attribute` : `the implicit [\`${role}\`](${roleUrl}) role of \`<${tagName}>\``;
+    return {
+      description: [
+        `The \`${attribute}\` ${kind} is deprecated on ${roleDescription} when configured with ${title2}.`,
+        "",
+        `The role definition marks \`${attribute}\` as deprecated on this role, see the [definition of \`${attribute}\`](${attributeUrl}) for the roles it is intended for.`,
+        `[Deprecated](${deprecatedUrl}) features are still supported by user agents but should not be used by authors.`,
+        "",
+        `Either remove the attribute or use a role where \`${attribute}\` is not deprecated.`
+      ].join("\n"),
+      url: "https://html-validate.org/rules/no-deprecated-aria-attr.html"
+    };
+  }
+  setup() {
+    const tag = ariaVersionTag(this.getAriaVersion());
+    this.on("element:ready", (event) => {
+      const { target } = event;
+      const attributes = target.attributes.filter(
+        (attr) => attr.key.toLowerCase().startsWith("aria-")
+      );
+      if (attributes.length === 0) {
+        return;
+      }
+      const role = target.nominalRole;
+      const data = role ? this.getAriaRoleData(role) : null;
+      if (!data) {
+        return;
+      }
+      const explicit = hasExplicitRole(target);
+      for (const attr of attributes) {
+        const key = attr.key.toLowerCase();
+        const property = data.properties[key];
+        const state2 = data.states[key];
+        const deprecated = Boolean(property?.deprecated) || Boolean(state2?.deprecated);
+        if (!deprecated) {
+          continue;
+        }
+        const context = {
+          attribute: key,
+          kind: property ? "property" : "state",
+          role: data.role,
+          explicit,
+          tagName: target.tagName
+        };
+        this.report({
+          node: target,
+          message: `"${key}" is deprecated on role "${data.role}" (${tag})`,
+          location: attr.keyLocation,
+          context
+        });
+      }
     });
   }
 };
@@ -32606,12 +43331,27 @@ function isKnownDynamicAttr(attr) {
 }
 var NoUnknownAttributes = class extends Rule {
   documentation(context) {
+    if (context.aria) {
+      const ariaVersion = this.getAriaVersion();
+      const title2 = ariaVersionTitle(ariaVersion);
+      const url = ariaSpecificationUrl(ariaVersion, "state_prop_def");
+      return {
+        description: [
+          `The \`${context.attr}\` attribute is not a known WAI-ARIA state or property when configured with ${title2}.`,
+          "",
+          `Check the attribute for spelling errors, see the [list of states and properties](${url}) for all valid \`aria-*\` attributes.`
+        ].join("\n"),
+        url: "https://html-validate.org/rules/no-unknown-attributes.html"
+      };
+    }
     return {
       description: `The \`${context.attr}\` attribute is not a known attribute on \`<${context.tagName}>\`.`,
       url: "https://html-validate.org/rules/no-unknown-attributes.html"
     };
   }
   setup() {
+    const knownAria = getKnownAriaAttributes(this.getAriaRoles());
+    const tag = ariaVersionTag(this.getAriaVersion());
     this.on("attr", (event) => {
       const node = event.target;
       const meta = node.meta;
@@ -32620,6 +43360,19 @@ var NoUnknownAttributes = class extends Rule {
       }
       const attr = event.key.toLowerCase();
       if (Object.hasOwn(meta.attributes, attr)) {
+        return;
+      }
+      if (attr.startsWith("aria-") && !knownAria.has(attr)) {
+        this.report({
+          node,
+          message: `Attribute "${event.key}" is not a known WAI-ARIA state or property (${tag})`,
+          location: event.keyLocation,
+          context: {
+            tagName: node.tagName,
+            attr: event.key,
+            aria: true
+          }
+        });
         return;
       }
       if (isPatternAttribute(attr, meta.patternAttributes)) {
@@ -33637,7 +44390,15 @@ var TextContent = class _TextContent extends Rule {
     });
   }
 };
-var roles = ["complementary", "contentinfo", "form", "banner", "main", "navigation", "region"];
+var roles = /* @__PURE__ */ new Set([
+  "complementary",
+  "contentinfo",
+  "form",
+  "banner",
+  "main",
+  "navigation",
+  "region"
+]);
 var selectors = [
   "aside",
   "footer",
@@ -33646,7 +44407,7 @@ var selectors = [
   "main",
   "nav",
   "section",
-  ...roles.map((it) => `[role="${it}"]`)
+  "[role]"
   /* <search> does not (yet?) require a unique name */
 ];
 function getTextFromReference(document, id) {
@@ -33659,18 +44420,6 @@ function getTextFromReference(document, id) {
     return ref.textContent;
   }
   return selector2;
-}
-function groupBy(values2, callback) {
-  const result = {};
-  for (const value2 of values2) {
-    const key = callback(value2);
-    if (Object.hasOwn(result, key)) {
-      result[key].push(value2);
-    } else {
-      result[key] = [value2];
-    }
-  }
-  return result;
 }
 function getTextEntryFromElement(document, node) {
   const ariaLabel = node.getAttribute("aria-label");
@@ -33732,9 +44481,21 @@ var UniqueLandmark = class extends Rule {
   setup() {
     this.on("dom:ready", (event) => {
       const { document } = event;
-      const elements = document.querySelectorAll(selectors.join(",")).filter((it) => typeof it.role === "string" && roles.includes(it.role));
-      const grouped = groupBy(elements, (it) => it.role);
-      for (const nodes of Object.values(grouped)) {
+      const elements = document.querySelectorAll(selectors.join(","));
+      const grouped = /* @__PURE__ */ new Map();
+      for (const element of elements) {
+        const role = element.nominalRole;
+        if (role === null || !roles.has(role)) {
+          continue;
+        }
+        const group = grouped.get(role);
+        if (group) {
+          group.push(element);
+        } else {
+          grouped.set(role, [element]);
+        }
+      }
+      for (const nodes of grouped.values()) {
         this.validateLandmarkGroup(document, nodes);
       }
     });
@@ -35104,6 +45865,7 @@ var bundledRules$1 = {
 var bundledRules = {
   "allowed-links": AllowedLinks,
   "area-alt": AreaAlt,
+  "aria-allowed-attr": AriaAllowedAttr,
   "aria-hidden-body": AriaHiddenBody,
   "aria-hidden-html": AriaHiddenHtml,
   "aria-label-misuse": AriaLabelMisuse,
@@ -35152,6 +45914,7 @@ var bundledRules = {
   "no-abstract-role": NoAbstractRole,
   "no-autoplay": NoAutoplay,
   "no-conditional-comment": NoConditionalComment,
+  "no-deprecated-aria-attr": NoDeprecatedAriaAttr,
   "no-deprecated-attr": NoDeprecatedAttr,
   "no-dup-attr": NoDupAttr,
   "no-dup-class": NoDupClass,
@@ -35376,6 +46139,7 @@ var defaultConfig = {};
 var config$5 = {
   rules: {
     "area-alt": ["error", { accessible: true }],
+    "aria-allowed-attr": "error",
     "aria-hidden-body": "error",
     "aria-hidden-html": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: false }],
@@ -35387,6 +46151,7 @@ var config$5 = {
     "multiple-labeled-controls": "error",
     "no-abstract-role": "error",
     "no-autoplay": ["error", { include: ["audio", "video"] }],
+    "no-deprecated-aria-attr": "error",
     "no-dup-id": "error",
     "no-implicit-button-type": "error",
     "no-redundant-aria-label": "error",
@@ -35443,6 +46208,7 @@ var config$2 = {
 var config$1 = {
   rules: {
     "area-alt": ["error", { accessible: true }],
+    "aria-allowed-attr": "error",
     "aria-hidden-body": "error",
     "aria-hidden-html": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: false }],
@@ -35483,6 +46249,7 @@ var config$1 = {
     "no-abstract-role": "error",
     "no-autoplay": ["error", { include: ["audio", "video"] }],
     "no-conditional-comment": "error",
+    "no-deprecated-aria-attr": "error",
     "no-deprecated-attr": "error",
     "no-dup-attr": "error",
     "no-dup-class": "error",
@@ -35572,10476 +46339,6 @@ var presets = {
   "html-validate:recommended": config$1,
   "html-validate:standard": config
 };
-var __defProp4 = Object.defineProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp4(target, name, { get: all[name], enumerable: true });
-};
-// @__NO_SIDE_EFFECTS__
-function nameFromFlags(flags) {
-  return {
-    fromAuthor: flags.at(0) === "A",
-    fromContents: flags.at(1) === "C",
-    prohibited: flags.at(2) === "P",
-    required: flags.at(3) === "R"
-  };
-}
-// @__NO_SIDE_EFFECTS__
-function propertyFromFlags(value2) {
-  const flags = value2.slice(0, 3);
-  const defaultValue2 = value2.length > 3 ? value2.slice(4) : void 0;
-  return {
-    inherited: flags.at(0) === "I",
-    required: flags.at(1) === "R",
-    deprecated: flags.at(2) === "D",
-    default: defaultValue2
-  };
-}
-// @__NO_SIDE_EFFECTS__
-function normalizeProperty(value2) {
-  return /* @__PURE__ */ propertyFromFlags(value2);
-}
-// @__NO_SIDE_EFFECTS__
-function normalizeProperties(properties2) {
-  const entries = Object.entries(properties2);
-  const normalized = entries.map(([key, value2]) => {
-    return [`aria-${key}`, value2 ? /* @__PURE__ */ normalizeProperty(value2) : void 0];
-  });
-  return Object.fromEntries(normalized);
-}
-// @__NO_SIDE_EFFECTS__
-function defineRole(role) {
-  return Object.freeze({
-    role: role.role,
-    category: role.category,
-    superclasses: role.superclasses ?? [],
-    subclasses: role.subclasses ?? [],
-    properties: /* @__PURE__ */ normalizeProperties(role.properties),
-    states: /* @__PURE__ */ normalizeProperties(role.states),
-    name: /* @__PURE__ */ nameFromFlags(role.name),
-    requiredParent: role.requiredParent ?? [],
-    allowedChildren: role.allowedChildren ?? [],
-    childrenPresentational: Boolean(role.childrenPresentational)
-  });
-}
-var aria_latest_exports = {};
-__export(aria_latest_exports, {
-  default: () => aria_latest_default,
-  getRoleData: () => getRoleData$2,
-  isValidRole: () => isValidRole$2
-});
-var value$2 = {
-  alert: /* @__PURE__ */ defineRole({
-    role: "alert",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--:true",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:assertive",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  alertdialog: /* @__PURE__ */ defineRole({
-    role: "alertdialog",
-    category: "window",
-    superclasses: ["alert", "dialog"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  application: /* @__PURE__ */ defineRole({
-    role: "application",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      activedescendant: "---",
-      errormessage: "---",
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  article: /* @__PURE__ */ defineRole({
-    role: "article",
-    category: "structure",
-    superclasses: ["document"],
-    subclasses: ["comment"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  banner: /* @__PURE__ */ defineRole({
-    role: "banner",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  blockquote: /* @__PURE__ */ defineRole({
-    role: "blockquote",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  button: /* @__PURE__ */ defineRole({
-    role: "button",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      pressed: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  caption: /* @__PURE__ */ defineRole({
-    role: "caption",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-",
-    requiredParent: ["figure", "grid", "group", "radiogroup", "table", "treegrid"]
-  }),
-  cell: /* @__PURE__ */ defineRole({
-    role: "cell",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["columnheader", "gridcell", "rowheader"],
-    properties: {
-      colindex: "---",
-      colindextext: "---",
-      colspan: "---",
-      rowindex: "---",
-      rowindextext: "---",
-      rowspan: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  checkbox: /* @__PURE__ */ defineRole({
-    role: "checkbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["switch"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  code: /* @__PURE__ */ defineRole({
-    role: "code",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  columnheader: /* @__PURE__ */ defineRole({
-    role: "columnheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  combobox: /* @__PURE__ */ defineRole({
-    role: "combobox",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      activedescendant: "---",
-      autocomplete: "---",
-      controls: "---",
-      errormessage: "---",
-      haspopup: "---:listbox",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "-R-",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  command: /* @__PURE__ */ defineRole({
-    role: "command",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["button", "link", "menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  comment: /* @__PURE__ */ defineRole({
-    role: "comment",
-    category: "structure",
-    superclasses: ["article"],
-    properties: {
-      level: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--"
-  }),
-  complementary: /* @__PURE__ */ defineRole({
-    role: "complementary",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  composite: /* @__PURE__ */ defineRole({
-    role: "composite",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["grid", "select", "spinbutton", "tablist"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  contentinfo: /* @__PURE__ */ defineRole({
-    role: "contentinfo",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  definition: /* @__PURE__ */ defineRole({
-    role: "definition",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  deletion: /* @__PURE__ */ defineRole({
-    role: "deletion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  dialog: /* @__PURE__ */ defineRole({
-    role: "dialog",
-    category: "window",
-    superclasses: ["window"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  directory: /* @__PURE__ */ defineRole({
-    role: "directory",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  document: /* @__PURE__ */ defineRole({
-    role: "document",
-    category: "structure",
-    superclasses: ["structure"],
-    subclasses: ["article"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  emphasis: /* @__PURE__ */ defineRole({
-    role: "emphasis",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  feed: /* @__PURE__ */ defineRole({
-    role: "feed",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  figure: /* @__PURE__ */ defineRole({
-    role: "figure",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  form: /* @__PURE__ */ defineRole({
-    role: "form",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  generic: /* @__PURE__ */ defineRole({
-    role: "generic",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  grid: /* @__PURE__ */ defineRole({
-    role: "grid",
-    category: "widget",
-    superclasses: ["composite", "table"],
-    subclasses: ["treegrid"],
-    properties: {
-      multiselectable: "---",
-      readonly: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  gridcell: /* @__PURE__ */ defineRole({
-    role: "gridcell",
-    category: "widget",
-    superclasses: ["cell", "widget"],
-    subclasses: ["columnheader", "rowheader"],
-    properties: {
-      errormessage: "---",
-      haspopup: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  group: /* @__PURE__ */ defineRole({
-    role: "group",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["row", "select", "toolbar"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  heading: /* @__PURE__ */ defineRole({
-    role: "heading",
-    category: "structure",
-    superclasses: ["sectionhead"],
-    properties: {
-      level: "-R-",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  image: /* @__PURE__ */ defineRole({
-    role: "image",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  img: /* @__PURE__ */ defineRole({ role: "img", category: "structure", properties: {}, states: {}, name: "----" }),
-  input: /* @__PURE__ */ defineRole({
-    role: "input",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  insertion: /* @__PURE__ */ defineRole({
-    role: "insertion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  landmark: /* @__PURE__ */ defineRole({
-    role: "landmark",
-    category: "abstract",
-    superclasses: ["section"],
-    subclasses: [
-      "banner",
-      "complementary",
-      "contentinfo",
-      "form",
-      "main",
-      "navigation",
-      "region",
-      "search"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  link: /* @__PURE__ */ defineRole({
-    role: "link",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  list: /* @__PURE__ */ defineRole({
-    role: "list",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["directory", "feed"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  listbox: /* @__PURE__ */ defineRole({
-    role: "listbox",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  listitem: /* @__PURE__ */ defineRole({
-    role: "listitem",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["treeitem"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["directory", "list"]
-  }),
-  log: /* @__PURE__ */ defineRole({
-    role: "log",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  main: /* @__PURE__ */ defineRole({
-    role: "main",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  mark: /* @__PURE__ */ defineRole({
-    role: "mark",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  marquee: /* @__PURE__ */ defineRole({
-    role: "marquee",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  math: /* @__PURE__ */ defineRole({
-    role: "math",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menu: /* @__PURE__ */ defineRole({
-    role: "menu",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["menubar"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menubar: /* @__PURE__ */ defineRole({
-    role: "menubar",
-    category: "widget",
-    superclasses: ["menu"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:horizontal",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menuitem: /* @__PURE__ */ defineRole({
-    role: "menuitem",
-    category: "widget",
-    superclasses: ["command"],
-    subclasses: ["menuitemcheckbox", "menuitemradio"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"]
-  }),
-  menuitemcheckbox: /* @__PURE__ */ defineRole({
-    role: "menuitemcheckbox",
-    category: "widget",
-    superclasses: ["menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
-    childrenPresentational: true
-  }),
-  menuitemradio: /* @__PURE__ */ defineRole({
-    role: "menuitemradio",
-    category: "widget",
-    superclasses: ["menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
-    childrenPresentational: true
-  }),
-  meter: /* @__PURE__ */ defineRole({
-    role: "meter",
-    category: "structure",
-    superclasses: ["range"],
-    properties: {
-      valuenow: "-R-",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  navigation: /* @__PURE__ */ defineRole({
-    role: "navigation",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  none: /* @__PURE__ */ defineRole({
-    role: "none",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  note: /* @__PURE__ */ defineRole({
-    role: "note",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  option: /* @__PURE__ */ defineRole({
-    role: "option",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["treeitem"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["listbox", "group", "listbox"],
-    childrenPresentational: true
-  }),
-  paragraph: /* @__PURE__ */ defineRole({
-    role: "paragraph",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  presentation: /* @__PURE__ */ defineRole({
-    role: "presentation",
-    category: "structure",
-    properties: {},
-    states: {},
-    name: "----"
-  }),
-  progressbar: /* @__PURE__ */ defineRole({
-    role: "progressbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuenow: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  radio: /* @__PURE__ */ defineRole({
-    role: "radio",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  radiogroup: /* @__PURE__ */ defineRole({
-    role: "radiogroup",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A---"
-  }),
-  range: /* @__PURE__ */ defineRole({
-    role: "range",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
-    properties: {
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---",
-      valuetext: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  region: /* @__PURE__ */ defineRole({
-    role: "region",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  roletype: /* @__PURE__ */ defineRole({
-    role: "roletype",
-    category: "abstract",
-    subclasses: ["structure", "widget", "window"],
-    properties: {
-      atomic: "---",
-      braillelabel: "---",
-      brailleroledescription: "---",
-      controls: "---",
-      describedby: "---",
-      description: "---",
-      details: "---",
-      dropeffect: "---",
-      errormessage: "--D",
-      flowto: "---",
-      haspopup: "--D",
-      keyshortcuts: "---",
-      label: "---",
-      labelledby: "---",
-      live: "---",
-      owns: "---",
-      relevant: "---",
-      roledescription: "---"
-    },
-    states: {
-      "busy (state)": "---",
-      "current (state)": "---",
-      "disabled (state)": "--D",
-      "grabbed (state)": "---",
-      "hidden (state)": "---",
-      "invalid (state)": "--D"
-    },
-    name: "----"
-  }),
-  row: /* @__PURE__ */ defineRole({
-    role: "row",
-    category: "structure",
-    superclasses: ["group", "widget"],
-    properties: {
-      colindex: "---",
-      level: "---",
-      posinset: "---",
-      rowindex: "---",
-      rowindextext: "---",
-      setsize: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["grid", "table", "treegrid", "rowgroup"]
-  }),
-  rowgroup: /* @__PURE__ */ defineRole({
-    role: "rowgroup",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["grid", "table", "treegrid"]
-  }),
-  rowheader: /* @__PURE__ */ defineRole({
-    role: "rowheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  scrollbar: /* @__PURE__ */ defineRole({
-    role: "scrollbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      valuenow: "-R-",
-      orientation: "---:vertical",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuetext: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  search: /* @__PURE__ */ defineRole({
-    role: "search",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  searchbox: /* @__PURE__ */ defineRole({
-    role: "searchbox",
-    category: "widget",
-    superclasses: ["textbox"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      autocomplete: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiline: "I--",
-      owns: "I--",
-      placeholder: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  section: /* @__PURE__ */ defineRole({
-    role: "section",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: [
-      "alert",
-      "blockquote",
-      "caption",
-      "cell",
-      "code",
-      "definition",
-      "deletion",
-      "emphasis",
-      "figure",
-      "group",
-      "image",
-      "insertion",
-      "landmark",
-      "list",
-      "listitem",
-      "log",
-      "mark",
-      "marquee",
-      "math",
-      "note",
-      "paragraph",
-      "sectionfooter",
-      "sectionheader",
-      "status",
-      "strong",
-      "subscript",
-      "suggestion",
-      "superscript",
-      "table",
-      "tabpanel",
-      "term",
-      "time",
-      "tooltip"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  sectionfooter: /* @__PURE__ */ defineRole({
-    role: "sectionfooter",
-    category: "landmark",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  sectionhead: /* @__PURE__ */ defineRole({
-    role: "sectionhead",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["columnheader", "heading", "rowheader", "tab"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  sectionheader: /* @__PURE__ */ defineRole({
-    role: "sectionheader",
-    category: "landmark",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  select: /* @__PURE__ */ defineRole({
-    role: "select",
-    category: "abstract",
-    superclasses: ["composite", "group"],
-    subclasses: ["listbox", "menu", "radiogroup", "tree"],
-    properties: {
-      orientation: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  separator: /* @__PURE__ */ defineRole({
-    role: "separator",
-    category: "widget",
-    superclasses: ["structure", "widget"],
-    properties: {
-      valuenow: "-R-",
-      orientation: "---:horizontal",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      valuetext: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  slider: /* @__PURE__ */ defineRole({
-    role: "slider",
-    category: "widget",
-    superclasses: ["input", "range"],
-    properties: {
-      valuenow: "-R-",
-      errormessage: "---",
-      haspopup: "---",
-      orientation: "---:horizontal",
-      readonly: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuetext: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  spinbutton: /* @__PURE__ */ defineRole({
-    role: "spinbutton",
-    category: "widget",
-    superclasses: ["composite", "input", "range"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---",
-      valuetext: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  status: /* @__PURE__ */ defineRole({
-    role: "status",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["timer"],
-    properties: {
-      atomic: "I--:true",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  strong: /* @__PURE__ */ defineRole({
-    role: "strong",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  structure: /* @__PURE__ */ defineRole({
-    role: "structure",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "application",
-      "document",
-      "generic",
-      "none",
-      "range",
-      "rowgroup",
-      "section",
-      "sectionhead",
-      "separator"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  subscript: /* @__PURE__ */ defineRole({
-    role: "subscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  suggestion: /* @__PURE__ */ defineRole({
-    role: "suggestion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  superscript: /* @__PURE__ */ defineRole({
-    role: "superscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  switch: /* @__PURE__ */ defineRole({
-    role: "switch",
-    category: "widget",
-    superclasses: ["checkbox"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  tab: /* @__PURE__ */ defineRole({
-    role: "tab",
-    category: "widget",
-    superclasses: ["sectionhead", "widget"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["tablist"],
-    childrenPresentational: true
-  }),
-  table: /* @__PURE__ */ defineRole({
-    role: "table",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["grid"],
-    properties: {
-      colcount: "---",
-      rowcount: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tablist: /* @__PURE__ */ defineRole({
-    role: "tablist",
-    category: "widget",
-    superclasses: ["composite"],
-    properties: {
-      multiselectable: "---",
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tabpanel: /* @__PURE__ */ defineRole({
-    role: "tabpanel",
-    category: "widget",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  term: /* @__PURE__ */ defineRole({
-    role: "term",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  textbox: /* @__PURE__ */ defineRole({
-    role: "textbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["searchbox"],
-    properties: {
-      activedescendant: "---",
-      autocomplete: "---",
-      errormessage: "---",
-      haspopup: "---",
-      multiline: "---",
-      placeholder: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  time: /* @__PURE__ */ defineRole({
-    role: "time",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  timer: /* @__PURE__ */ defineRole({
-    role: "timer",
-    category: "live",
-    superclasses: ["status"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  toolbar: /* @__PURE__ */ defineRole({
-    role: "toolbar",
-    category: "structure",
-    superclasses: ["group"],
-    properties: {
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tooltip: /* @__PURE__ */ defineRole({
-    role: "tooltip",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  tree: /* @__PURE__ */ defineRole({
-    role: "tree",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["treegrid"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  treegrid: /* @__PURE__ */ defineRole({
-    role: "treegrid",
-    category: "widget",
-    superclasses: ["grid", "tree"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiselectable: "I--",
-      orientation: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  treeitem: /* @__PURE__ */ defineRole({
-    role: "treeitem",
-    category: "widget",
-    superclasses: ["listitem", "option"],
-    properties: {
-      haspopup: "---",
-      level: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      checked: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["tree", "group", "treeitem"]
-  }),
-  widget: /* @__PURE__ */ defineRole({
-    role: "widget",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "command",
-      "composite",
-      "gridcell",
-      "input",
-      "progressbar",
-      "row",
-      "scrollbar",
-      "separator",
-      "tab"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  window: /* @__PURE__ */ defineRole({
-    role: "window",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: ["dialog"],
-    properties: {
-      modal: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  })
-};
-function isValidRole$2(role) {
-  return Object.hasOwn(value$2, role);
-}
-function getRoleData$2(role) {
-  return isValidRole$2(role) ? value$2[role] : null;
-}
-var aria_latest_default = value$2;
-var aria_1_3_exports = {};
-__export(aria_1_3_exports, {
-  default: () => aria_1_3_default,
-  getRoleData: () => getRoleData$1,
-  isValidRole: () => isValidRole$1
-});
-var value$1 = {
-  alert: /* @__PURE__ */ defineRole({
-    role: "alert",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--:true",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:assertive",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  alertdialog: /* @__PURE__ */ defineRole({
-    role: "alertdialog",
-    category: "window",
-    superclasses: ["alert", "dialog"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  application: /* @__PURE__ */ defineRole({
-    role: "application",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      activedescendant: "---",
-      errormessage: "---",
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  article: /* @__PURE__ */ defineRole({
-    role: "article",
-    category: "structure",
-    superclasses: ["document"],
-    subclasses: ["comment"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  banner: /* @__PURE__ */ defineRole({
-    role: "banner",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  blockquote: /* @__PURE__ */ defineRole({
-    role: "blockquote",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  button: /* @__PURE__ */ defineRole({
-    role: "button",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      pressed: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  caption: /* @__PURE__ */ defineRole({
-    role: "caption",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-",
-    requiredParent: ["figure", "grid", "group", "radiogroup", "table", "treegrid"]
-  }),
-  cell: /* @__PURE__ */ defineRole({
-    role: "cell",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["columnheader", "gridcell", "rowheader"],
-    properties: {
-      colindex: "---",
-      colindextext: "---",
-      colspan: "---",
-      rowindex: "---",
-      rowindextext: "---",
-      rowspan: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  checkbox: /* @__PURE__ */ defineRole({
-    role: "checkbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["switch"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  code: /* @__PURE__ */ defineRole({
-    role: "code",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  columnheader: /* @__PURE__ */ defineRole({
-    role: "columnheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  combobox: /* @__PURE__ */ defineRole({
-    role: "combobox",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      activedescendant: "---",
-      autocomplete: "---",
-      controls: "---",
-      errormessage: "---",
-      haspopup: "---:listbox",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "-R-",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  command: /* @__PURE__ */ defineRole({
-    role: "command",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["button", "link", "menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  comment: /* @__PURE__ */ defineRole({
-    role: "comment",
-    category: "structure",
-    superclasses: ["article"],
-    properties: {
-      level: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--"
-  }),
-  complementary: /* @__PURE__ */ defineRole({
-    role: "complementary",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  composite: /* @__PURE__ */ defineRole({
-    role: "composite",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["grid", "select", "spinbutton", "tablist"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  contentinfo: /* @__PURE__ */ defineRole({
-    role: "contentinfo",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  definition: /* @__PURE__ */ defineRole({
-    role: "definition",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  deletion: /* @__PURE__ */ defineRole({
-    role: "deletion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  dialog: /* @__PURE__ */ defineRole({
-    role: "dialog",
-    category: "window",
-    superclasses: ["window"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  directory: /* @__PURE__ */ defineRole({
-    role: "directory",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  document: /* @__PURE__ */ defineRole({
-    role: "document",
-    category: "structure",
-    superclasses: ["structure"],
-    subclasses: ["article"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  emphasis: /* @__PURE__ */ defineRole({
-    role: "emphasis",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  feed: /* @__PURE__ */ defineRole({
-    role: "feed",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  figure: /* @__PURE__ */ defineRole({
-    role: "figure",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  form: /* @__PURE__ */ defineRole({
-    role: "form",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  generic: /* @__PURE__ */ defineRole({
-    role: "generic",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  grid: /* @__PURE__ */ defineRole({
-    role: "grid",
-    category: "widget",
-    superclasses: ["composite", "table"],
-    subclasses: ["treegrid"],
-    properties: {
-      multiselectable: "---",
-      readonly: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  gridcell: /* @__PURE__ */ defineRole({
-    role: "gridcell",
-    category: "widget",
-    superclasses: ["cell", "widget"],
-    subclasses: ["columnheader", "rowheader"],
-    properties: {
-      errormessage: "---",
-      haspopup: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  group: /* @__PURE__ */ defineRole({
-    role: "group",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["row", "select", "toolbar"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  heading: /* @__PURE__ */ defineRole({
-    role: "heading",
-    category: "structure",
-    superclasses: ["sectionhead"],
-    properties: {
-      level: "-R-",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  image: /* @__PURE__ */ defineRole({
-    role: "image",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  img: /* @__PURE__ */ defineRole({ role: "img", category: "structure", properties: {}, states: {}, name: "----" }),
-  input: /* @__PURE__ */ defineRole({
-    role: "input",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  insertion: /* @__PURE__ */ defineRole({
-    role: "insertion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  landmark: /* @__PURE__ */ defineRole({
-    role: "landmark",
-    category: "abstract",
-    superclasses: ["section"],
-    subclasses: [
-      "banner",
-      "complementary",
-      "contentinfo",
-      "form",
-      "main",
-      "navigation",
-      "region",
-      "search"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  link: /* @__PURE__ */ defineRole({
-    role: "link",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  list: /* @__PURE__ */ defineRole({
-    role: "list",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["directory", "feed"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  listbox: /* @__PURE__ */ defineRole({
-    role: "listbox",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  listitem: /* @__PURE__ */ defineRole({
-    role: "listitem",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["treeitem"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["directory", "list"]
-  }),
-  log: /* @__PURE__ */ defineRole({
-    role: "log",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  main: /* @__PURE__ */ defineRole({
-    role: "main",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  mark: /* @__PURE__ */ defineRole({
-    role: "mark",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  marquee: /* @__PURE__ */ defineRole({
-    role: "marquee",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  math: /* @__PURE__ */ defineRole({
-    role: "math",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menu: /* @__PURE__ */ defineRole({
-    role: "menu",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["menubar"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menubar: /* @__PURE__ */ defineRole({
-    role: "menubar",
-    category: "widget",
-    superclasses: ["menu"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:horizontal",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menuitem: /* @__PURE__ */ defineRole({
-    role: "menuitem",
-    category: "widget",
-    superclasses: ["command"],
-    subclasses: ["menuitemcheckbox", "menuitemradio"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"]
-  }),
-  menuitemcheckbox: /* @__PURE__ */ defineRole({
-    role: "menuitemcheckbox",
-    category: "widget",
-    superclasses: ["menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
-    childrenPresentational: true
-  }),
-  menuitemradio: /* @__PURE__ */ defineRole({
-    role: "menuitemradio",
-    category: "widget",
-    superclasses: ["menuitem"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["menu", "menubar", "group", "menu", "group", "menubar"],
-    childrenPresentational: true
-  }),
-  meter: /* @__PURE__ */ defineRole({
-    role: "meter",
-    category: "structure",
-    superclasses: ["range"],
-    properties: {
-      valuenow: "-R-",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  navigation: /* @__PURE__ */ defineRole({
-    role: "navigation",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  none: /* @__PURE__ */ defineRole({
-    role: "none",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  note: /* @__PURE__ */ defineRole({
-    role: "note",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  option: /* @__PURE__ */ defineRole({
-    role: "option",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["treeitem"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["listbox", "group", "listbox"],
-    childrenPresentational: true
-  }),
-  paragraph: /* @__PURE__ */ defineRole({
-    role: "paragraph",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  presentation: /* @__PURE__ */ defineRole({
-    role: "presentation",
-    category: "structure",
-    properties: {},
-    states: {},
-    name: "----"
-  }),
-  progressbar: /* @__PURE__ */ defineRole({
-    role: "progressbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuenow: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  radio: /* @__PURE__ */ defineRole({
-    role: "radio",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  radiogroup: /* @__PURE__ */ defineRole({
-    role: "radiogroup",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A---"
-  }),
-  range: /* @__PURE__ */ defineRole({
-    role: "range",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
-    properties: {
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---",
-      valuetext: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  region: /* @__PURE__ */ defineRole({
-    role: "region",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  roletype: /* @__PURE__ */ defineRole({
-    role: "roletype",
-    category: "abstract",
-    subclasses: ["structure", "widget", "window"],
-    properties: {
-      atomic: "---",
-      braillelabel: "---",
-      brailleroledescription: "---",
-      controls: "---",
-      describedby: "---",
-      description: "---",
-      details: "---",
-      dropeffect: "---",
-      errormessage: "--D",
-      flowto: "---",
-      haspopup: "--D",
-      keyshortcuts: "---",
-      label: "---",
-      labelledby: "---",
-      live: "---",
-      owns: "---",
-      relevant: "---",
-      roledescription: "---"
-    },
-    states: {
-      "busy (state)": "---",
-      "current (state)": "---",
-      "disabled (state)": "--D",
-      "grabbed (state)": "---",
-      "hidden (state)": "---",
-      "invalid (state)": "--D"
-    },
-    name: "----"
-  }),
-  row: /* @__PURE__ */ defineRole({
-    role: "row",
-    category: "structure",
-    superclasses: ["group", "widget"],
-    properties: {
-      colindex: "---",
-      level: "---",
-      posinset: "---",
-      rowindex: "---",
-      rowindextext: "---",
-      setsize: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["grid", "table", "treegrid", "rowgroup"]
-  }),
-  rowgroup: /* @__PURE__ */ defineRole({
-    role: "rowgroup",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["grid", "table", "treegrid"]
-  }),
-  rowheader: /* @__PURE__ */ defineRole({
-    role: "rowheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colindex: "I--",
-      colindextext: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowindextext: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  scrollbar: /* @__PURE__ */ defineRole({
-    role: "scrollbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      valuenow: "-R-",
-      orientation: "---:vertical",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  search: /* @__PURE__ */ defineRole({
-    role: "search",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  searchbox: /* @__PURE__ */ defineRole({
-    role: "searchbox",
-    category: "widget",
-    superclasses: ["textbox"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      autocomplete: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiline: "I--",
-      owns: "I--",
-      placeholder: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  section: /* @__PURE__ */ defineRole({
-    role: "section",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: [
-      "alert",
-      "blockquote",
-      "caption",
-      "cell",
-      "code",
-      "definition",
-      "deletion",
-      "emphasis",
-      "figure",
-      "group",
-      "image",
-      "insertion",
-      "landmark",
-      "list",
-      "listitem",
-      "log",
-      "mark",
-      "marquee",
-      "math",
-      "note",
-      "paragraph",
-      "sectionfooter",
-      "sectionheader",
-      "status",
-      "strong",
-      "subscript",
-      "suggestion",
-      "superscript",
-      "table",
-      "tabpanel",
-      "term",
-      "time",
-      "tooltip"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  sectionfooter: /* @__PURE__ */ defineRole({
-    role: "sectionfooter",
-    category: "landmark",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  sectionhead: /* @__PURE__ */ defineRole({
-    role: "sectionhead",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["columnheader", "heading", "rowheader", "tab"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  sectionheader: /* @__PURE__ */ defineRole({
-    role: "sectionheader",
-    category: "landmark",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  select: /* @__PURE__ */ defineRole({
-    role: "select",
-    category: "abstract",
-    superclasses: ["composite", "group"],
-    subclasses: ["listbox", "menu", "radiogroup", "tree"],
-    properties: {
-      orientation: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  separator: /* @__PURE__ */ defineRole({
-    role: "separator",
-    category: "widget",
-    superclasses: ["structure", "widget"],
-    properties: {
-      valuenow: "-R-",
-      orientation: "---:horizontal",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      valuetext: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  slider: /* @__PURE__ */ defineRole({
-    role: "slider",
-    category: "widget",
-    superclasses: ["input", "range"],
-    properties: {
-      valuenow: "-R-",
-      errormessage: "---",
-      haspopup: "---",
-      orientation: "---:horizontal",
-      readonly: "---",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  spinbutton: /* @__PURE__ */ defineRole({
-    role: "spinbutton",
-    category: "widget",
-    superclasses: ["composite", "input", "range"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---",
-      valuetext: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  status: /* @__PURE__ */ defineRole({
-    role: "status",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["timer"],
-    properties: {
-      atomic: "I--:true",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  strong: /* @__PURE__ */ defineRole({
-    role: "strong",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  structure: /* @__PURE__ */ defineRole({
-    role: "structure",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "application",
-      "document",
-      "generic",
-      "none",
-      "range",
-      "rowgroup",
-      "section",
-      "sectionhead",
-      "separator"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  subscript: /* @__PURE__ */ defineRole({
-    role: "subscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  suggestion: /* @__PURE__ */ defineRole({
-    role: "suggestion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  superscript: /* @__PURE__ */ defineRole({
-    role: "superscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  switch: /* @__PURE__ */ defineRole({
-    role: "switch",
-    category: "widget",
-    superclasses: ["checkbox"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  tab: /* @__PURE__ */ defineRole({
-    role: "tab",
-    category: "widget",
-    superclasses: ["sectionhead", "widget"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["tablist"],
-    childrenPresentational: true
-  }),
-  table: /* @__PURE__ */ defineRole({
-    role: "table",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["grid"],
-    properties: {
-      colcount: "---",
-      rowcount: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tablist: /* @__PURE__ */ defineRole({
-    role: "tablist",
-    category: "widget",
-    superclasses: ["composite"],
-    properties: {
-      multiselectable: "---",
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tabpanel: /* @__PURE__ */ defineRole({
-    role: "tabpanel",
-    category: "widget",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  term: /* @__PURE__ */ defineRole({
-    role: "term",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  textbox: /* @__PURE__ */ defineRole({
-    role: "textbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["searchbox"],
-    properties: {
-      activedescendant: "---",
-      autocomplete: "---",
-      errormessage: "---",
-      haspopup: "---",
-      multiline: "---",
-      placeholder: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  time: /* @__PURE__ */ defineRole({
-    role: "time",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  timer: /* @__PURE__ */ defineRole({
-    role: "timer",
-    category: "live",
-    superclasses: ["status"],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  toolbar: /* @__PURE__ */ defineRole({
-    role: "toolbar",
-    category: "structure",
-    superclasses: ["group"],
-    properties: {
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tooltip: /* @__PURE__ */ defineRole({
-    role: "tooltip",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  tree: /* @__PURE__ */ defineRole({
-    role: "tree",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["treegrid"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  treegrid: /* @__PURE__ */ defineRole({
-    role: "treegrid",
-    category: "widget",
-    superclasses: ["grid", "tree"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiselectable: "I--",
-      orientation: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  treeitem: /* @__PURE__ */ defineRole({
-    role: "treeitem",
-    category: "widget",
-    superclasses: ["listitem", "option"],
-    properties: {
-      haspopup: "---",
-      level: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      checked: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["tree", "group", "treeitem"]
-  }),
-  widget: /* @__PURE__ */ defineRole({
-    role: "widget",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "command",
-      "composite",
-      "gridcell",
-      "input",
-      "progressbar",
-      "row",
-      "scrollbar",
-      "separator",
-      "tab"
-    ],
-    properties: {
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  window: /* @__PURE__ */ defineRole({
-    role: "window",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: ["dialog"],
-    properties: {
-      modal: "---",
-      atomic: "I--",
-      braillelabel: "I--",
-      brailleroledescription: "I--",
-      controls: "I--",
-      describedby: "I--",
-      description: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  })
-};
-function isValidRole$1(role) {
-  return Object.hasOwn(value$1, role);
-}
-function getRoleData$1(role) {
-  return isValidRole$1(role) ? value$1[role] : null;
-}
-var aria_1_3_default = value$1;
-var aria_1_2_exports = {};
-__export(aria_1_2_exports, {
-  default: () => aria_1_2_default,
-  getRoleData: () => getRoleData,
-  isValidRole: () => isValidRole
-});
-var value = {
-  alert: /* @__PURE__ */ defineRole({
-    role: "alert",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--:true",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:assertive",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  alertdialog: /* @__PURE__ */ defineRole({
-    role: "alertdialog",
-    category: "window",
-    superclasses: ["alert", "dialog"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  application: /* @__PURE__ */ defineRole({
-    role: "application",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      activedescendant: "---",
-      errormessage: "---",
-      haspopup: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  article: /* @__PURE__ */ defineRole({
-    role: "article",
-    category: "structure",
-    superclasses: ["document"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  banner: /* @__PURE__ */ defineRole({
-    role: "banner",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  blockquote: /* @__PURE__ */ defineRole({
-    role: "blockquote",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  button: /* @__PURE__ */ defineRole({
-    role: "button",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      pressed: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  caption: /* @__PURE__ */ defineRole({
-    role: "caption",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-",
-    requiredParent: ["figure", "grid", "table", "treegrid"]
-  }),
-  cell: /* @__PURE__ */ defineRole({
-    role: "cell",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["columnheader", "gridcell", "rowheader"],
-    properties: {
-      colindex: "---",
-      colspan: "---",
-      rowindex: "---",
-      rowspan: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  checkbox: /* @__PURE__ */ defineRole({
-    role: "checkbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["switch"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  code: /* @__PURE__ */ defineRole({
-    role: "code",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  columnheader: /* @__PURE__ */ defineRole({
-    role: "columnheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      colindex: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  combobox: /* @__PURE__ */ defineRole({
-    role: "combobox",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      controls: "-R-",
-      activedescendant: "---",
-      autocomplete: "---",
-      errormessage: "---",
-      haspopup: "---:listbox",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "-R-",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  command: /* @__PURE__ */ defineRole({
-    role: "command",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["button", "link", "menuitem"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  complementary: /* @__PURE__ */ defineRole({
-    role: "complementary",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  composite: /* @__PURE__ */ defineRole({
-    role: "composite",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["grid", "select", "spinbutton", "tablist"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  contentinfo: /* @__PURE__ */ defineRole({
-    role: "contentinfo",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  definition: /* @__PURE__ */ defineRole({
-    role: "definition",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  deletion: /* @__PURE__ */ defineRole({
-    role: "deletion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  dialog: /* @__PURE__ */ defineRole({
-    role: "dialog",
-    category: "window",
-    superclasses: ["window"],
-    subclasses: ["alertdialog"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      modal: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  directory: /* @__PURE__ */ defineRole({
-    role: "directory",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  document: /* @__PURE__ */ defineRole({
-    role: "document",
-    category: "structure",
-    superclasses: ["structure"],
-    subclasses: ["article"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  emphasis: /* @__PURE__ */ defineRole({
-    role: "emphasis",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  feed: /* @__PURE__ */ defineRole({
-    role: "feed",
-    category: "structure",
-    superclasses: ["list"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  figure: /* @__PURE__ */ defineRole({
-    role: "figure",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  form: /* @__PURE__ */ defineRole({
-    role: "form",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  generic: /* @__PURE__ */ defineRole({
-    role: "generic",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  grid: /* @__PURE__ */ defineRole({
-    role: "grid",
-    category: "widget",
-    superclasses: ["composite", "table"],
-    subclasses: ["treegrid"],
-    properties: {
-      multiselectable: "---",
-      readonly: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  gridcell: /* @__PURE__ */ defineRole({
-    role: "gridcell",
-    category: "widget",
-    superclasses: ["cell", "widget"],
-    subclasses: ["columnheader", "rowheader"],
-    properties: {
-      errormessage: "---",
-      haspopup: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      colindex: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      invalid: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "AC--",
-    requiredParent: ["row"]
-  }),
-  group: /* @__PURE__ */ defineRole({
-    role: "group",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["row", "select", "toolbar"],
-    properties: {
-      activedescendant: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  heading: /* @__PURE__ */ defineRole({
-    role: "heading",
-    category: "structure",
-    superclasses: ["sectionhead"],
-    properties: {
-      level: "-R-",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  img: /* @__PURE__ */ defineRole({
-    role: "img",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  input: /* @__PURE__ */ defineRole({
-    role: "input",
-    category: "abstract",
-    superclasses: ["widget"],
-    subclasses: ["checkbox", "combobox", "option", "radio", "slider", "spinbutton", "textbox"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  insertion: /* @__PURE__ */ defineRole({
-    role: "insertion",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  landmark: /* @__PURE__ */ defineRole({
-    role: "landmark",
-    category: "abstract",
-    superclasses: ["section"],
-    subclasses: [
-      "banner",
-      "complementary",
-      "contentinfo",
-      "form",
-      "main",
-      "navigation",
-      "region",
-      "search"
-    ],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  link: /* @__PURE__ */ defineRole({
-    role: "link",
-    category: "widget",
-    superclasses: ["command"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  list: /* @__PURE__ */ defineRole({
-    role: "list",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["directory", "feed"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  listbox: /* @__PURE__ */ defineRole({
-    role: "listbox",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "---",
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  listitem: /* @__PURE__ */ defineRole({
-    role: "listitem",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["treeitem"],
-    properties: {
-      level: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["directory", "list"]
-  }),
-  log: /* @__PURE__ */ defineRole({
-    role: "log",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  main: /* @__PURE__ */ defineRole({
-    role: "main",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  marquee: /* @__PURE__ */ defineRole({
-    role: "marquee",
-    category: "live",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  math: /* @__PURE__ */ defineRole({
-    role: "math",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  meter: /* @__PURE__ */ defineRole({
-    role: "meter",
-    category: "structure",
-    superclasses: ["range"],
-    properties: {
-      valuenow: "-R-",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  menu: /* @__PURE__ */ defineRole({
-    role: "menu",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["menubar"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menubar: /* @__PURE__ */ defineRole({
-    role: "menubar",
-    category: "widget",
-    superclasses: ["menu"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:horizontal",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  menuitem: /* @__PURE__ */ defineRole({
-    role: "menuitem",
-    category: "widget",
-    superclasses: ["command"],
-    subclasses: ["menuitemcheckbox"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["group", "menu", "menubar"]
-  }),
-  menuitemcheckbox: /* @__PURE__ */ defineRole({
-    role: "menuitemcheckbox",
-    category: "widget",
-    superclasses: ["menuitem"],
-    subclasses: ["menuitemradio"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["group", "menu", "menubar"],
-    childrenPresentational: true
-  }),
-  menuitemradio: /* @__PURE__ */ defineRole({
-    role: "menuitemradio",
-    category: "widget",
-    superclasses: ["menuitemcheckbox"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      busy: "I--",
-      checked: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["group", "menu", "menubar"],
-    childrenPresentational: true
-  }),
-  navigation: /* @__PURE__ */ defineRole({
-    role: "navigation",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  none: /* @__PURE__ */ defineRole({
-    role: "none",
-    category: "structure",
-    properties: {},
-    states: {},
-    name: "----"
-  }),
-  note: /* @__PURE__ */ defineRole({
-    role: "note",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  option: /* @__PURE__ */ defineRole({
-    role: "option",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["treeitem"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      selected: "-R-",
-      checked: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    requiredParent: ["group", "listbox"],
-    childrenPresentational: true
-  }),
-  paragraph: /* @__PURE__ */ defineRole({
-    role: "paragraph",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  presentation: /* @__PURE__ */ defineRole({
-    role: "presentation",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  progressbar: /* @__PURE__ */ defineRole({
-    role: "progressbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuemax: "I--:100",
-      valuemin: "I--:0",
-      valuenow: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  radio: /* @__PURE__ */ defineRole({
-    role: "radio",
-    category: "widget",
-    superclasses: ["input"],
-    properties: {
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  radiogroup: /* @__PURE__ */ defineRole({
-    role: "radiogroup",
-    category: "widget",
-    superclasses: ["select"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  range: /* @__PURE__ */ defineRole({
-    role: "range",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["meter", "progressbar", "scrollbar", "slider", "spinbutton"],
-    properties: {
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---",
-      valuetext: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  region: /* @__PURE__ */ defineRole({
-    role: "region",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  roletype: /* @__PURE__ */ defineRole({
-    role: "roletype",
-    category: "abstract",
-    subclasses: ["structure", "widget", "window"],
-    properties: {
-      atomic: "---",
-      controls: "---",
-      describedby: "---",
-      details: "---",
-      dropeffect: "---",
-      errormessage: "--D",
-      flowto: "---",
-      haspopup: "--D",
-      keyshortcuts: "---",
-      label: "---",
-      labelledby: "---",
-      live: "---",
-      owns: "---",
-      relevant: "---",
-      roledescription: "---"
-    },
-    states: {
-      "busy (state)": "---",
-      "current (state)": "---",
-      "disabled (state)": "--D",
-      "grabbed (state)": "---",
-      "hidden (state)": "---",
-      "invalid (state)": "--D"
-    },
-    name: "----"
-  }),
-  row: /* @__PURE__ */ defineRole({
-    role: "row",
-    category: "structure",
-    superclasses: ["group", "widget"],
-    properties: {
-      colindex: "---",
-      level: "---",
-      posinset: "---",
-      rowindex: "---",
-      setsize: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["grid", "rowgroup", "table", "treegrid"]
-  }),
-  rowgroup: /* @__PURE__ */ defineRole({
-    role: "rowgroup",
-    category: "structure",
-    superclasses: ["structure"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    requiredParent: ["grid", "table", "treegrid"]
-  }),
-  rowheader: /* @__PURE__ */ defineRole({
-    role: "rowheader",
-    category: "structure",
-    superclasses: ["cell", "gridcell", "sectionhead"],
-    properties: {
-      sort: "---",
-      atomic: "I--",
-      colindex: "I--",
-      colspan: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowindex: "I--",
-      rowspan: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["row"]
-  }),
-  scrollbar: /* @__PURE__ */ defineRole({
-    role: "scrollbar",
-    category: "widget",
-    superclasses: ["range", "widget"],
-    properties: {
-      controls: "-R-",
-      valuenow: "-R-",
-      orientation: "---:vertical",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      atomic: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  search: /* @__PURE__ */ defineRole({
-    role: "search",
-    category: "landmark",
-    superclasses: ["landmark"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  searchbox: /* @__PURE__ */ defineRole({
-    role: "searchbox",
-    category: "widget",
-    superclasses: ["textbox"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      autocomplete: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiline: "I--",
-      owns: "I--",
-      placeholder: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  section: /* @__PURE__ */ defineRole({
-    role: "section",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: [
-      "alert",
-      "blockquote",
-      "caption",
-      "cell",
-      "code",
-      "definition",
-      "deletion",
-      "emphasis",
-      "figure",
-      "group",
-      "img",
-      "insertion",
-      "landmark",
-      "list",
-      "listitem",
-      "log",
-      "marquee",
-      "math",
-      "note",
-      "paragraph",
-      "status",
-      "strong",
-      "subscript",
-      "superscript",
-      "table",
-      "tabpanel",
-      "term",
-      "time",
-      "tooltip"
-    ],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  sectionhead: /* @__PURE__ */ defineRole({
-    role: "sectionhead",
-    category: "abstract",
-    superclasses: ["structure"],
-    subclasses: ["columnheader", "heading", "rowheader", "tab"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--"
-  }),
-  select: /* @__PURE__ */ defineRole({
-    role: "select",
-    category: "abstract",
-    superclasses: ["composite", "group"],
-    subclasses: ["listbox", "menu", "radiogroup", "tree"],
-    properties: {
-      orientation: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  separator: /* @__PURE__ */ defineRole({
-    role: "separator",
-    category: "widget",
-    superclasses: ["structure", "widget"],
-    properties: {
-      valuenow: "-R-",
-      orientation: "---:horizontal",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      valuetext: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---",
-    childrenPresentational: true
-  }),
-  slider: /* @__PURE__ */ defineRole({
-    role: "slider",
-    category: "widget",
-    superclasses: ["input", "range"],
-    properties: {
-      valuenow: "-R-",
-      errormessage: "---",
-      haspopup: "---",
-      orientation: "---:horizontal",
-      readonly: "---",
-      valuemax: "---:100",
-      valuemin: "---:0",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      valuetext: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R",
-    childrenPresentational: true
-  }),
-  spinbutton: /* @__PURE__ */ defineRole({
-    role: "spinbutton",
-    category: "widget",
-    superclasses: ["composite", "input", "range"],
-    properties: {
-      errormessage: "---",
-      readonly: "---",
-      required: "---",
-      valuemax: "---",
-      valuemin: "---",
-      valuenow: "---:0",
-      valuetext: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  status: /* @__PURE__ */ defineRole({
-    role: "status",
-    category: "live",
-    superclasses: ["section"],
-    subclasses: ["timer"],
-    properties: {
-      atomic: "I--:true",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--:polite",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  strong: /* @__PURE__ */ defineRole({
-    role: "strong",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  structure: /* @__PURE__ */ defineRole({
-    role: "structure",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "application",
-      "document",
-      "generic",
-      "presentation",
-      "range",
-      "rowgroup",
-      "section",
-      "sectionhead",
-      "separator"
-    ],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  subscript: /* @__PURE__ */ defineRole({
-    role: "subscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  superscript: /* @__PURE__ */ defineRole({
-    role: "superscript",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "--P-"
-  }),
-  switch: /* @__PURE__ */ defineRole({
-    role: "switch",
-    category: "widget",
-    superclasses: ["checkbox"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      checked: "-R-",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      expanded: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "AC-R",
-    childrenPresentational: true
-  }),
-  tab: /* @__PURE__ */ defineRole({
-    role: "tab",
-    category: "widget",
-    superclasses: ["sectionhead", "widget"],
-    properties: {
-      haspopup: "---",
-      posinset: "---",
-      setsize: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      disabled: "---",
-      expanded: "---",
-      selected: "---",
-      busy: "I--",
-      current: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC--",
-    requiredParent: ["tablist"],
-    childrenPresentational: true
-  }),
-  table: /* @__PURE__ */ defineRole({
-    role: "table",
-    category: "structure",
-    superclasses: ["section"],
-    subclasses: ["grid"],
-    properties: {
-      colcount: "---",
-      rowcount: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  tablist: /* @__PURE__ */ defineRole({
-    role: "tablist",
-    category: "widget",
-    superclasses: ["composite"],
-    properties: {
-      multiselectable: "---",
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tabpanel: /* @__PURE__ */ defineRole({
-    role: "tabpanel",
-    category: "widget",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A--R"
-  }),
-  term: /* @__PURE__ */ defineRole({
-    role: "term",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  textbox: /* @__PURE__ */ defineRole({
-    role: "textbox",
-    category: "widget",
-    superclasses: ["input"],
-    subclasses: ["searchbox"],
-    properties: {
-      activedescendant: "---",
-      autocomplete: "---",
-      errormessage: "---",
-      haspopup: "---",
-      multiline: "---",
-      placeholder: "---",
-      readonly: "---",
-      required: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  time: /* @__PURE__ */ defineRole({
-    role: "time",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  timer: /* @__PURE__ */ defineRole({
-    role: "timer",
-    category: "live",
-    superclasses: ["status"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  toolbar: /* @__PURE__ */ defineRole({
-    role: "toolbar",
-    category: "structure",
-    superclasses: ["group"],
-    properties: {
-      orientation: "---:horizontal",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  }),
-  tooltip: /* @__PURE__ */ defineRole({
-    role: "tooltip",
-    category: "structure",
-    superclasses: ["section"],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "AC-R"
-  }),
-  tree: /* @__PURE__ */ defineRole({
-    role: "tree",
-    category: "widget",
-    superclasses: ["select"],
-    subclasses: ["treegrid"],
-    properties: {
-      errormessage: "---",
-      multiselectable: "---",
-      required: "---",
-      activedescendant: "I--",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      orientation: "I--:vertical",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      invalid: "---",
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--"
-    },
-    name: "A--R"
-  }),
-  treegrid: /* @__PURE__ */ defineRole({
-    role: "treegrid",
-    category: "widget",
-    superclasses: ["grid", "tree"],
-    properties: {
-      activedescendant: "I--",
-      atomic: "I--",
-      colcount: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I--",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      multiselectable: "I--",
-      orientation: "I--",
-      owns: "I--",
-      readonly: "I--",
-      relevant: "I--",
-      required: "I--",
-      roledescription: "I--",
-      rowcount: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I--"
-    },
-    name: "A--R"
-  }),
-  treeitem: /* @__PURE__ */ defineRole({
-    role: "treeitem",
-    category: "widget",
-    superclasses: ["listitem", "option"],
-    properties: {
-      haspopup: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      level: "I--",
-      live: "I--",
-      owns: "I--",
-      posinset: "I--",
-      relevant: "I--",
-      roledescription: "I--",
-      setsize: "I--"
-    },
-    states: {
-      expanded: "---",
-      busy: "I--",
-      checked: "I--",
-      current: "I--",
-      disabled: "I--",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D",
-      selected: "I--"
-    },
-    name: "AC-R",
-    requiredParent: ["group", "tree"]
-  }),
-  widget: /* @__PURE__ */ defineRole({
-    role: "widget",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: [
-      "command",
-      "composite",
-      "gridcell",
-      "input",
-      "progressbar",
-      "row",
-      "scrollbar",
-      "separator",
-      "tab"
-    ],
-    properties: {
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "----"
-  }),
-  window: /* @__PURE__ */ defineRole({
-    role: "window",
-    category: "abstract",
-    superclasses: ["roletype"],
-    subclasses: ["dialog"],
-    properties: {
-      modal: "---",
-      atomic: "I--",
-      controls: "I--",
-      describedby: "I--",
-      details: "I--",
-      dropeffect: "I--",
-      errormessage: "I-D",
-      flowto: "I--",
-      haspopup: "I-D",
-      keyshortcuts: "I--",
-      label: "I--",
-      labelledby: "I--",
-      live: "I--",
-      owns: "I--",
-      relevant: "I--",
-      roledescription: "I--"
-    },
-    states: {
-      busy: "I--",
-      current: "I--",
-      disabled: "I-D",
-      grabbed: "I--",
-      hidden: "I--",
-      invalid: "I-D"
-    },
-    name: "A---"
-  })
-};
-function isValidRole(role) {
-  return Object.hasOwn(value, role);
-}
-function getRoleData(role) {
-  return isValidRole(role) ? value[role] : null;
-}
-var aria_1_2_default = value;
-function getAriaData(version2) {
-  switch (version2) {
-    case "latest":
-      return aria_latest_exports;
-    case "1.3":
-      return aria_1_3_exports;
-    case "1.2":
-      return aria_1_2_exports;
-    /* v8 ignore next -- should not happen */
-    default:
-      throw new Error(`Unsupported ARIA version: "${version2}"`);
-  }
-}
 var ResolvedConfig = class {
   metaTable;
   plugins;
