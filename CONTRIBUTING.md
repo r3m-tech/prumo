@@ -33,4 +33,5 @@ node dist/cli.js path/to/docs   # run it on a site
 ## Releases
 
 Automated: merging to `main` updates a `chore(main): release X.Y.Z` PR (release-please);
-merging that PR tags the release and moves `v1`.
+merging that PR tags the release and moves `v1`. That PR skips CI and the title check (it only bumps the version
+and the CHANGELOG, already tested on `main`); skipped checks count as passed, so it can be merged.

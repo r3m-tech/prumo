@@ -12,8 +12,16 @@ concurrency:
 permissions:
   contents: read
 
+# Every job skips release-please's PR: it only bumps package.json's version and CHANGELOG.md
+# (dist/ doesn't carry the version), and it is updated after every merge to main. A job skipped
+# by its `if` counts as passed for the required checks, so the PR can still be merged.
+#
+# Kept as parallel jobs, not one: this repository is public, so its minutes are free, and
+# parallel jobs finish sooner. For the same reason there's no paths-ignore for Markdown: a
+# workflow that doesn't run leaves its required checks pending, which would block docs PRs.
 jobs:
   test:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -53,6 +61,7 @@ jobs:
   # syntax) loads the action from the running commit, not from the workspace, so no earlier step
   # can swap it; the checkout is only for the fixture files.
   action:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,6 +83,7 @@ jobs:
   # folder (no node_modules anywhere above it) and run on the fixture site. Fails if the package
   # declares dependencies or dist/ needs anything esbuild didn't bundle.
   package:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,6 +108,7 @@ jobs:
   # zizmor (security: injection through ${{ }}, risky triggers, broad permissions, credentials
   # left on disk). zizmor's findings also go to the Security tab (code scanning).
   workflows:
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
