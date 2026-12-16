@@ -2,6 +2,13 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.3.2](https://github.com/r3m-tech/prumo/compare/v1.3.1...v1.3.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** Bump html-validate from 11.25.0 to 11.27.0 ([#46](https://github.com/r3m-tech/prumo/issues/46)) ([49c9533](https://github.com/r3m-tech/prumo/commit/49c9533ea131d3ad60860fe5b25d6bd8670c4f07))
+
 ## [1.3.1](https://github.com/r3m-tech/prumo/compare/v1.3.0...v1.3.1) (2026-12-11)
 
 
