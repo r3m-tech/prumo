@@ -2808,8 +2808,8 @@ var require_validate = __commonJS({
           return data;
       }
       let expr = data;
-      const segments = jsonPointer.split("/");
-      for (const segment of segments) {
+      const segments2 = jsonPointer.split("/");
+      for (const segment of segments2) {
         if (segment) {
           data = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)((0, util_1.unescapeJsonPointer)(segment))}`;
           expr = (0, codegen_1._)`${expr} && ${data}`;
@@ -3338,12 +3338,12 @@ var require_utils = __commonJS({
       if (path5 === "" || path5[0] === "/") {
         return removeDotSegments(path5);
       }
-      const segments = path5.split("/");
-      const last = segments.length - 1;
+      const segments2 = path5.split("/");
+      const last = segments2.length - 1;
       const output = [];
       let trailingDirectory = false;
       for (let i = 0; i <= last; i++) {
-        const segment = segments[i];
+        const segment = segments2[i];
         if (segment === "." || segment === "..") {
           if (segment === "..") {
             if (output.length !== 0 && output[output.length - 1] !== "..") {
@@ -4684,9 +4684,9 @@ var require_core = __commonJS({
         const rules = this.RULES.all;
         metaSchema = JSON.parse(JSON.stringify(metaSchema));
         for (const jsonPointer of keywordsJsonPointers) {
-          const segments = jsonPointer.split("/").slice(1);
+          const segments2 = jsonPointer.split("/").slice(1);
           let keywords = metaSchema;
-          for (const seg of segments)
+          for (const seg of segments2)
             keywords = keywords[seg];
           for (const key in rules) {
             const rule = rules[key];
@@ -14154,7 +14154,17 @@ var html5 = {
             return `cannot be used when "shape" attribute is "default"`;
           }
           return null;
-        }
+        },
+        /* "The coords attribute must, if specified, contain a valid list of
+         * floating-point numbers."
+         * https://html.spec.whatwg.org/multipage/image-maps.html#attr-area-coords
+         *
+         * "A valid list of floating-point numbers is a number of valid
+         * floating-point numbers separated by U+002C COMMA characters, with no
+         * other characters (e.g. no ASCII whitespace)."
+         * https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#valid-list-of-floating-point-numbers */
+        list: ",",
+        enum: [validFloatingPoint]
       },
       download: {
         allowed: allowedIfAttributeIsPresent2("href")
@@ -21835,11 +21845,10 @@ function sliceLocation(location, begin, end, wrap) {
   };
   if (wrap) {
     let index = -1;
-    const col = sliced.column;
     for (; ; ) {
       index = wrap.indexOf("\n", index + 1);
       if (index >= 0 && index < begin) {
-        sliced.column = col - (index + 1);
+        sliced.column = begin - index;
         sliced.line++;
       } else {
         break;
@@ -22422,6 +22431,9 @@ var InheritError = class extends UserError {
     ].join("\n");
   }
 };
+function isUserError(error) {
+  return Boolean(error && typeof error === "object" && "isUserError" in error);
+}
 function getSummary(schema2, obj, errors) {
   const output = index_default(schema2, obj, errors, {
     format: "js"
@@ -22856,8 +22868,16 @@ var definitions = {
                 ]
               },
               list: {
-                type: "boolean",
-                title: "Set to true if this attribute is a list of space-separated tokens, each which must be valid by itself"
+                title: "Set to true if this attribute is a list of space-separated tokens or to a delimiter string if tokens are separated by the delimiter, each token must be valid by itself",
+                anyOf: [
+                  {
+                    type: "boolean"
+                  },
+                  {
+                    type: "string",
+                    minLength: 1
+                  }
+                ]
               },
               "enum": {
                 type: "array",
@@ -34337,66 +34357,179 @@ var DOMNode = class {
     }
   }
 };
-function parse2(text, baseLocation) {
-  const tokens = [];
-  const locations = baseLocation ? [] : null;
-  for (let begin = 0; begin < text.length; ) {
-    let end = text.indexOf(" ", begin);
-    if (end === -1) {
-      end = text.length;
+var asciiWhitespace = /* @__PURE__ */ new Set(["	", "\n", "\f", "\r", " "]);
+function createDelimiterMatcher(delimiter) {
+  if (typeof delimiter === "string") {
+    return (text, from) => {
+      const index = text.indexOf(delimiter, from);
+      return index !== -1 ? { index, length: delimiter.length } : null;
+    };
+  }
+  const flags = `${delimiter.flags.replaceAll(/[gy]/g, "")}g`;
+  const pattern = new RegExp(delimiter, flags);
+  return (text, from) => {
+    pattern.lastIndex = from;
+    const match = pattern.exec(text);
+    if (!match) {
+      return null;
     }
-    const size = end - begin;
-    if (size === 0) {
-      begin++;
+    if (match[0].length === 0) {
+      throw new Error("TokenList delimiter must not match the empty string");
+    }
+    return { index: match.index, length: match[0].length };
+  };
+}
+function trimRange(text, begin, end) {
+  while (begin < end && asciiWhitespace.has(text[begin])) {
+    begin++;
+  }
+  while (end > begin && asciiWhitespace.has(text[end - 1])) {
+    end--;
+  }
+  return [begin, end];
+}
+function* segments(text, delimiter) {
+  const findDelimiter = createDelimiterMatcher(delimiter);
+  let begin = 0;
+  for (; ; ) {
+    const match = findDelimiter(text, begin);
+    if (!match) {
+      yield [begin, text.length];
+      return;
+    }
+    yield [begin, match.index];
+    begin = match.index + match.length;
+  }
+}
+function parse2(text, baseLocation, options) {
+  const { delimiter, trim = false, skipEmpty = false } = options;
+  const tokens = [];
+  const locations = [];
+  for (const segment of segments(text, delimiter)) {
+    const [begin, end] = trim ? trimRange(text, ...segment) : segment;
+    if (skipEmpty && begin === end) {
       continue;
     }
-    const token = text.slice(begin, end);
-    tokens.push(token);
-    if (locations && baseLocation) {
-      const location = sliceLocation(baseLocation, begin, end);
-      locations.push(location);
+    tokens.push(text.slice(begin, end));
+    if (baseLocation) {
+      locations.push(sliceLocation(baseLocation, begin, end, text));
     }
-    begin += size + 1;
   }
-  return { tokens, locations };
+  return { tokens, locations: baseLocation ? locations : null };
 }
-var DOMTokenList = class extends Array {
+var TokenList = class extends Array {
+  /**
+   * The original value the tokens were parsed from, or the expression if the
+   * value is dynamic. Empty string if the value is `null`.
+   */
   value;
   locations;
-  constructor(value2, location) {
-    if (value2 && typeof value2 === "string") {
-      const normalized = value2.replaceAll(/[\t\n\r]/g, " ");
-      const { tokens, locations } = parse2(normalized, location);
-      super(...tokens);
+  /**
+   * Parse a value into tokens.
+   *
+   * Dynamic and `null` values yield an empty list.
+   *
+   * @param value - Value to parse.
+   * @param location - Source location of the value, used to calculate the
+   * location of each token. If `null` the token locations are not available.
+   * @param options - Options for parsing the value.
+   * @throws Error if the delimiter is an empty string or a regular expression
+   * matching the empty string.
+   */
+  constructor(value2, location, options) {
+    if (typeof value2 === "string") {
+      if (options.delimiter === "") {
+        throw new Error("TokenList delimiter must not be empty");
+      }
+      const { tokens, locations } = parse2(value2, location, options);
+      super();
+      for (const token of tokens) {
+        this.push(token);
+      }
       this.locations = locations;
     } else {
-      super(0);
+      const length = value2;
+      super(typeof length === "number" ? length : 0);
       this.locations = null;
     }
     if (value2 instanceof DynamicValue) {
       this.value = value2.expr;
+    } else if (typeof value2 === "string") {
+      this.value = value2;
     } else {
-      this.value = value2 ?? "";
+      this.value = "";
     }
   }
+  /**
+   * Inherited array methods such as `filter()` and `map()` return plain arrays
+   * as the resulting tokens no longer correspond to the original value.
+   */
+  static get [Symbol.species]() {
+    return Array;
+  }
+  /**
+   * Get a token by index.
+   *
+   * @param n - Index of the token.
+   * @returns The token or `undefined` if the index is out of range.
+   */
   item(n) {
     return this[n];
   }
+  /**
+   * Get the source location of a token by index.
+   *
+   * @param n - Index of the token.
+   * @returns The location or `undefined` if the index is out of range.
+   * @throws Error if the list was created without a base location.
+   */
   location(n) {
     if (this.locations) {
       return this.locations[n];
     }
-    throw new Error("Trying to access DOMTokenList location when base location isn't set");
+    throw new Error("Trying to access token location when base location isn't set");
   }
+  /**
+   * Test if the list contains a given token.
+   *
+   * @param token - Token to search for (case-sensitive).
+   * @returns `true` if the token is present in the list.
+   */
   contains(token) {
     return this.includes(token);
   }
+  /**
+   * Iterate over all tokens together with their index and source location.
+   *
+   * Requires the list to be created with a base location.
+   *
+   * @throws Error if the list was created without a base location (when the
+   * list is non-empty).
+   */
   *iterator() {
     for (let index = 0; index < this.length; index++) {
       const item = this.item(index);
       const location = this.location(index);
       yield { index, item, location };
     }
+  }
+};
+var DOMTokenList = class extends TokenList {
+  constructor(value2, location) {
+    super(value2, location, { delimiter: /[\t\n\r ]+/, skipEmpty: true });
+  }
+  /**
+   * Unlike {@link TokenList} inherited array methods such as `filter()` and
+   * `map()` return a `DOMTokenList` (retained for backwards compatibility).
+   * The resulting list has no `value` or token locations.
+   *
+   * Typed as `ArrayConstructor` as required by `Array` (actually returns
+   * `DOMTokenList`), thus marked internal to keep it out of the public API.
+   *
+   * @internal
+   */
+  static get [Symbol.species]() {
+    return this;
   }
 };
 function resolveImplicitRole(element, getRoleData2) {
@@ -35909,13 +36042,43 @@ var Validator = class {
       return true;
     }
     if (rule.list) {
-      const tokens = new DOMTokenList(value2, attr.valueLocation);
-      return tokens.every((token) => {
-        return this.validateAttributeValue(token, rule);
-      });
+      return this.validateAttributeList(attr, rule.list, rule);
     }
     return this.validateAttributeValue(value2, rule);
   }
+  /**
+   * Split the value of a list attribute into tokens.
+   *
+   * When using a custom delimiter all tokens are kept as-is, including empty
+   * tokens. An omitted value is the same as the empty string and yields a
+   * single empty token. Dynamic values yield no tokens.
+   *
+   * @param attr - Attribute to tokenize.
+   * @param list - The `list` property from the attribute metadata.
+   * @returns The tokens of the attribute value.
+   */
+  static getAttributeTokens(attr, list) {
+    const { value: value2 } = attr;
+    if (typeof list === "string") {
+      return new TokenList(value2 ?? "", attr.valueLocation, { delimiter: list });
+    }
+    return new DOMTokenList(value2, attr.valueLocation);
+  }
+  /**
+   * Validate each token in a list attribute, all tokens must be valid.
+   */
+  static validateAttributeList(attr, list, rule) {
+    const tokens = this.getAttributeTokens(attr, list);
+    return tokens.every((token) => this.validateAttributeValue(token, rule));
+  }
+  /**
+   * Test if a single value (or a single token of a list attribute) matches
+   * the enumerated values of the attribute metadata.
+   *
+   * @param value - Value to test.
+   * @param rule - Attribute metadata.
+   * @returns `true` if the value is allowed.
+   */
   static validateAttributeValue(value2, rule) {
     if (!rule.enum) {
       return true;
@@ -37189,6 +37352,185 @@ var AreaAlt = class extends Rule {
     return target.is("map");
   }
 };
+var shapeKeywords = /* @__PURE__ */ new Map([
+  ["circle", "circle"],
+  ["circ", "circle"],
+  ["poly", "poly"],
+  ["polygon", "poly"],
+  ["rect", "rect"],
+  ["rectangle", "rect"]
+]);
+var shapeName = {
+  circle: "a circle",
+  poly: "a polygon",
+  rect: "a rectangle"
+};
+var requirement = {
+  circle: "exactly 3 values",
+  poly: "an even number of values, at least 6",
+  rect: "exactly 4 values"
+};
+var example = {
+  circle: '`coords="x,y,radius"`',
+  poly: '`coords="x1,y1,x2,y2,x3,y3"`',
+  rect: '`coords="left,top,right,bottom"`'
+};
+var edges = {
+  horizontal: { start: "left", end: "right", startIndex: 0, endIndex: 2 },
+  vertical: { start: "top", end: "bottom", startIndex: 1, endIndex: 3 }
+};
+var ordinal = ["first", "second", "third", "fourth"];
+function isRelevant$7(event) {
+  return event.target.is("area");
+}
+function getShape$1(node) {
+  const attr = node.getAttribute("shape");
+  if (!attr) {
+    return "rect";
+  }
+  if (!isStaticAttribute(attr) || attr.value === null) {
+    return null;
+  }
+  return shapeKeywords.get(attr.value.toLowerCase()) ?? null;
+}
+function getTokens(attr) {
+  if (!attr || !isStaticAttribute(attr) || !attr.value) {
+    return null;
+  }
+  const tokens = new TokenList(attr.value, attr.valueLocation, { delimiter: "," });
+  if (tokens.some((it) => !validFloatingPoint.pattern.test(it))) {
+    return null;
+  }
+  return tokens;
+}
+function isValidCount(shape, count) {
+  switch (shape) {
+    case "circle":
+      return count === 3;
+    case "poly":
+      return count >= 6 && count % 2 === 0;
+    case "rect":
+      return count === 4;
+  }
+}
+function countDescription(context) {
+  const { shape, count } = context;
+  return [
+    `When \`<area>\` is ${shapeName[shape]} the \`coords\` attribute must contain ${requirement[shape]} (found ${String(count)}).`,
+    "",
+    `The number of values depends on the \`shape\` attribute, e.g. ${example[shape]} for ${shapeName[shape]}.`,
+    "When the `shape` attribute is omitted the shape is a rectangle."
+  ];
+}
+function radiusDescription(context) {
+  return [
+    `When \`<area>\` is a circle the radius (the third value in \`coords\`) must not be negative (found ${String(context.radius)}).`,
+    "",
+    `The values for a circle are ${example.circle}.`
+  ];
+}
+function rectangleDescription(context) {
+  const { start, end, startIndex, endIndex } = edges[context.axis];
+  return [
+    `When \`<area>\` is a rectangle the ${start} edge (the ${ordinal[startIndex]} value in \`coords\`) must be less than the ${end} edge (the ${ordinal[endIndex]} value) (found ${start} ${String(context.start)} and ${end} ${String(context.end)}).`,
+    "",
+    `The values for a rectangle are ${example.rect}.`,
+    "When the `shape` attribute is omitted the shape is a rectangle."
+  ];
+}
+var AreaCoords = class extends Rule {
+  documentation(context) {
+    let description2;
+    switch (context.kind) {
+      case "count":
+        description2 = countDescription(context);
+        break;
+      case "radius":
+        description2 = radiusDescription(context);
+        break;
+      case "rectangle":
+        description2 = rectangleDescription(context);
+        break;
+    }
+    return {
+      description: description2.join("\n"),
+      url: "https://html-validate.org/rules/area-coords.html"
+    };
+  }
+  setup() {
+    this.on("tag:ready", isRelevant$7, (event) => {
+      const { target } = event;
+      const coords = target.getAttribute("coords");
+      const shape = getShape$1(target);
+      const tokens = getTokens(coords);
+      if (!coords || shape === null || tokens === null) {
+        return;
+      }
+      const count = tokens.length;
+      if (!isValidCount(shape, count)) {
+        const context = { kind: "count", shape, count };
+        this.report({
+          node: target,
+          message: `"coords" for ${shapeName[shape]} must contain ${requirement[shape]} (found ${String(count)})`,
+          location: coords.valueLocation,
+          context
+        });
+        return;
+      }
+      const values2 = tokens.map(Number);
+      switch (shape) {
+        case "circle": {
+          const radiusLocation = coords.valueLocation ? tokens.location(2) ?? null : null;
+          this.validateCircle(target, values2, radiusLocation);
+          break;
+        }
+        case "rect":
+          this.validateRectangle(target, values2, coords.valueLocation);
+          break;
+      }
+    });
+  }
+  /**
+   * "the third integer must be non-negative"
+   */
+  validateCircle(target, values2, location) {
+    const radius = values2[2];
+    if (radius >= 0) {
+      return;
+    }
+    const context = { kind: "radius", radius };
+    this.report({
+      node: target,
+      message: `"coords" for a circle must have a non-negative radius (found ${String(radius)})`,
+      location,
+      context
+    });
+  }
+  /**
+   * "the first integer must be less than the third, and the second integer
+   * must be less than the fourth"
+   */
+  validateRectangle(target, values2, location) {
+    for (const axis of ["horizontal", "vertical"]) {
+      const { start, end, startIndex, endIndex } = edges[axis];
+      const context = {
+        kind: "rectangle",
+        axis,
+        start: values2[startIndex],
+        end: values2[endIndex]
+      };
+      if (context.start < context.end) {
+        continue;
+      }
+      this.report({
+        node: target,
+        message: `"coords" for a rectangle must have ${start} less than ${end} (found ${start} ${String(context.start)} and ${end} ${String(context.end)})`,
+        location,
+        context
+      });
+    }
+  }
+};
 var ignored = /* @__PURE__ */ new Set(["aria-label", "aria-labelledby"]);
 var AriaAllowedAttr = class extends Rule {
   documentation(context) {
@@ -38334,7 +38676,26 @@ function pick(attr) {
   if (attr.boolean !== void 0) {
     result.boolean = attr.boolean;
   }
+  if (attr.list !== void 0) {
+    result.list = attr.list;
+  }
   return result;
+}
+function describeValue(context) {
+  const { allowed, attribute, element, value: value2 } = context;
+  if (!allowed.list) {
+    return [
+      `The \`<${element}>\` element does not allow the attribute \`${attribute}\` to have the value \`"${value2}"\`.`,
+      "",
+      "It must match one of the following:"
+    ];
+  }
+  const separator = allowed.list === true ? "whitespace-separated" : `\`"${allowed.list}"\`-separated`;
+  return [
+    `The \`<${element}>\` element does not allow the attribute \`${attribute}\` to contain the token \`"${value2}"\`.`,
+    "",
+    `Each ${separator} token must match one of the following:`
+  ];
 }
 var AttributeAllowedValues = class extends Rule {
   documentation(context) {
@@ -38342,24 +38703,18 @@ var AttributeAllowedValues = class extends Rule {
       description: "Attribute has invalid value.",
       url: "https://html-validate.org/rules/attribute-allowed-values.html"
     };
-    const { allowed, attribute, element, value: value2 } = context;
+    const { allowed } = context;
     if (allowed.enum) {
-      const allowedList = allowed.enum.map((value22) => {
-        if (typeof value22 === "string") {
-          return `- \`"${value22}"\``;
+      const allowedList = allowed.enum.map((value2) => {
+        if (typeof value2 === "string") {
+          return `- \`"${value2}"\``;
         }
-        if (value22 instanceof RegExp) {
-          return `- \`${value22.toString()}\``;
+        if (value2 instanceof RegExp) {
+          return `- \`${value2.toString()}\``;
         }
-        return `- ${value22.name}`;
+        return `- ${value2.name}`;
       });
-      docs.description = [
-        `The \`<${element}>\` element does not allow the attribute \`${attribute}\` to have the value \`"${value2}"\`.`,
-        "",
-        "It must match one of the following:",
-        "",
-        ...allowedList
-      ].join("\n");
+      docs.description = [...describeValue(context), "", ...allowedList].join("\n");
     } else if (allowed.boolean) {
       docs.description = `The \`<${context.element}>\` attribute \`${context.attribute}\` must be a boolean attribute, e.g. \`<${context.element} ${context.attribute}>\``;
     }
@@ -38377,12 +38732,16 @@ var AttributeAllowedValues = class extends Rule {
           if (Validator.validateAttribute(attr, meta.attributes)) {
             continue;
           }
+          const rule = meta.attributes[attr.key];
+          if (this.reportInvalidTokens(node, attr, rule)) {
+            continue;
+          }
           const value2 = attr.value ? attr.value.toString() : "";
           const context = {
             element: node.tagName,
             attribute: attr.key,
             value: value2,
-            allowed: pick(meta.attributes[attr.key])
+            allowed: pick(rule)
           };
           const message = this.getMessage(attr);
           const location = this.getLocation(attr);
@@ -38395,6 +38754,36 @@ var AttributeAllowedValues = class extends Rule {
         }
       });
     });
+  }
+  /**
+   * For list attributes each invalid token is reported individually with the
+   * location of the token.
+   *
+   * @returns `true` if at least one token was reported, `false` if the error
+   * should be reported for the attribute as a whole.
+   */
+  reportInvalidTokens(node, attr, rule) {
+    const { value: value2, valueLocation } = attr;
+    if (!rule.list || rule.boolean || typeof value2 !== "string" || !valueLocation) {
+      return false;
+    }
+    const tokens = Validator.getAttributeTokens(attr, rule.list);
+    let reported = false;
+    for (const { item, location } of tokens.iterator()) {
+      if (Validator.validateAttributeValue(item, rule)) {
+        continue;
+      }
+      const context = {
+        element: node.tagName,
+        attribute: attr.key,
+        value: item,
+        allowed: pick(rule)
+      };
+      const message = `Attribute "${attr.key}" has invalid value "${item}"`;
+      this.report({ node, message, location, context });
+      reported = true;
+    }
+    return reported;
   }
   getMessage(attr) {
     const { key, value: value2 } = attr;
@@ -42857,7 +43246,7 @@ var NoMissingReferences = class extends Rule {
       });
     });
   }
-  validateReference(document, node, attr, isList) {
+  validateReference(document, node, attr, list) {
     if (!attr) {
       return;
     }
@@ -42865,8 +43254,8 @@ var NoMissingReferences = class extends Rule {
     if (value2 instanceof DynamicValue || value2 === null || value2 === "") {
       return;
     }
-    if (isList) {
-      this.validateList(document, node, attr, value2);
+    if (list) {
+      this.validateList(document, node, attr, value2, list);
     } else {
       this.validateSingle(document, node, attr, value2);
     }
@@ -42883,8 +43272,12 @@ var NoMissingReferences = class extends Rule {
       context
     });
   }
-  validateList(document, node, attr, values2) {
-    const parsed = new DOMTokenList(values2, attr.valueLocation);
+  validateList(document, node, attr, values2, list) {
+    const parsed = typeof list === "string" ? new TokenList(values2, attr.valueLocation, {
+      delimiter: list,
+      trim: true,
+      skipEmpty: true
+    }) : new DOMTokenList(values2, attr.valueLocation);
     for (const entry of parsed.iterator()) {
       const id = entry.item;
       if (!idMissing(document, id)) {
@@ -45865,6 +46258,7 @@ var bundledRules$1 = {
 var bundledRules = {
   "allowed-links": AllowedLinks,
   "area-alt": AreaAlt,
+  "area-coords": AreaCoords,
   "aria-allowed-attr": AriaAllowedAttr,
   "aria-hidden-body": AriaHiddenBody,
   "aria-hidden-html": AriaHiddenHtml,
@@ -46208,6 +46602,7 @@ var config$2 = {
 var config$1 = {
   rules: {
     "area-alt": ["error", { accessible: true }],
+    "area-coords": "error",
     "aria-allowed-attr": "error",
     "aria-hidden-body": "error",
     "aria-hidden-html": "error",
@@ -46296,6 +46691,7 @@ var config$1 = {
 var config = {
   rules: {
     "area-alt": ["error", { accessible: false }],
+    "area-coords": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: true }],
     "attr-spacing": "error",
     "attribute-allowed-values": "error",
@@ -46431,14 +46827,21 @@ function havePluginResolver(value2) {
 function haveTransformerResolver(value2) {
   return haveResolver("resolveTransformer", value2);
 }
+async function continueAsync(pending, next) {
+  const result = await pending;
+  return result ?? next();
+}
 function resolveConfig(resolvers, id, options) {
-  for (const resolver2 of resolvers) {
+  for (const [index, resolver2] of resolvers.entries()) {
     if (!haveConfigResolver(resolver2)) {
       continue;
     }
     const config2 = resolver2.resolveConfig(id, options);
     if (isThenable(config2)) {
-      return resolveConfigAsync(resolvers, id, options);
+      return continueAsync(
+        config2,
+        () => resolveConfigAsync(resolvers.slice(index + 1), id, options)
+      );
     }
     if (config2) {
       return config2;
@@ -46459,13 +46862,16 @@ async function resolveConfigAsync(resolvers, id, options) {
   throw new UserError(`Failed to load configuration from "${id}"`);
 }
 function resolveElements(resolvers, id, options) {
-  for (const resolver2 of resolvers) {
+  for (const [index, resolver2] of resolvers.entries()) {
     if (!haveElementsResolver(resolver2)) {
       continue;
     }
     const elements = resolver2.resolveElements(id, options);
     if (isThenable(elements)) {
-      return resolveElementsAsync(resolvers, id, options);
+      return continueAsync(
+        elements,
+        () => resolveElementsAsync(resolvers.slice(index + 1), id, options)
+      );
     }
     if (elements) {
       return elements;
@@ -46486,13 +46892,16 @@ async function resolveElementsAsync(resolvers, id, options) {
   throw new UserError(`Failed to load elements from "${id}"`);
 }
 function resolvePlugin(resolvers, id, options) {
-  for (const resolver2 of resolvers) {
+  for (const [index, resolver2] of resolvers.entries()) {
     if (!havePluginResolver(resolver2)) {
       continue;
     }
     const plugin = resolver2.resolvePlugin(id, options);
     if (isThenable(plugin)) {
-      return resolvePluginAsync(resolvers, id, options);
+      return continueAsync(
+        plugin,
+        () => resolvePluginAsync(resolvers.slice(index + 1), id, options)
+      );
     }
     if (plugin) {
       return plugin;
@@ -46513,13 +46922,16 @@ async function resolvePluginAsync(resolvers, id, options) {
   throw new UserError(`Failed to load plugin from "${id}"`);
 }
 function resolveTransformer(resolvers, id, options) {
-  for (const resolver2 of resolvers) {
+  for (const [index, resolver2] of resolvers.entries()) {
     if (!haveTransformerResolver(resolver2)) {
       continue;
     }
     const transformer = resolver2.resolveTransformer(id, options);
     if (isThenable(transformer)) {
-      return resolveTransformerAsync(resolvers, id, options);
+      return continueAsync(
+        transformer,
+        () => resolveTransformerAsync(resolvers.slice(index + 1), id, options)
+      );
     }
     if (transformer) {
       return transformer;
@@ -46574,6 +46986,21 @@ function transformerEntries(transform) {
     }
     return { kind: "function", pattern: regex, function: value2 };
   });
+}
+async function rethrowAs(promise, wrap) {
+  try {
+    return await promise;
+  } catch (err) {
+    throw wrap(err);
+  }
+}
+function elementsError(entry, err) {
+  const error = ensureError(err);
+  return new ConfigError(`Failed to load elements from "${entry}": ${error.message}`, error);
+}
+function pluginError(entry, err) {
+  const error = ensureError(err);
+  return new ConfigError(`Failed to load plugin "${entry}": ${error.message}`, error);
 }
 var Config = class _Config {
   config;
@@ -46829,17 +47256,14 @@ var Config = class _Config {
     try {
       const obj = resolveElements(this.resolvers, entry, { cache: false });
       if (isThenable(obj)) {
-        return obj.then((obj2) => {
+        const wrapped = rethrowAs(obj, (err) => elementsError(entry, err));
+        return wrapped.then((obj2) => {
           return [obj2, entry];
         });
       }
       return [obj, entry];
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new ConfigError(
-        `Failed to load elements from "${entry}": ${message}`,
-        ensureError(err)
-      );
+      throw elementsError(entry, err);
     }
   }
   /**
@@ -46906,7 +47330,8 @@ var Config = class _Config {
         try {
           const plugin = resolvePlugin(this.resolvers, entry, { cache: true });
           if (isThenable(plugin)) {
-            return plugin.then((plugin2) => {
+            const wrapped = rethrowAs(plugin, (err) => pluginError(entry, err));
+            return wrapped.then((plugin2) => {
               plugin2.name ||= entry;
               plugin2.originalName = entry;
               loaded.push(plugin2);
@@ -46924,8 +47349,7 @@ var Config = class _Config {
             return loadPlugin(next2, index + 1);
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          throw new ConfigError(`Failed to load plugin "${entry}": ${message}`, ensureError(err));
+          throw pluginError(entry, err);
         }
       }
     };
@@ -48086,21 +48510,41 @@ function expandRelativePath(value2, { cwd }) {
 function importFunction(id) {
   return import(id);
 }
-async function getModuleName(id, { cache: cache2, rootDir }) {
+var notFoundCodes = /* @__PURE__ */ new Set([
+  "MODULE_NOT_FOUND",
+  "ERR_MODULE_NOT_FOUND",
+  "ERR_PACKAGE_PATH_NOT_EXPORTED"
+]);
+function isImportError(error) {
+  return Boolean(error && typeof error === "object" && "code" in error);
+}
+function resolveModule(id, rootDir) {
+  if (existsSync2(id)) {
+    return pathToFileURL(id);
+  }
   const moduleName = id.replace("<rootDir>", () => rootDir);
-  const url = existsSync2(id) ? pathToFileURL(id) : importResolve(moduleName);
-  if (url.protocol !== "file:") {
-    return url;
+  try {
+    return importResolve(moduleName);
+  } catch (err) {
+    if (isImportError(err) && notFoundCodes.has(err.code)) {
+      return null;
+    }
+    throw err;
   }
-  if (cache2) {
-    return url;
-  }
+}
+async function cacheBust(url) {
   const stat = await fs$1.stat(url);
   url.searchParams.append("mtime", String(stat.mtime.getTime()));
   return url;
 }
-function isImportError(error) {
-  return Boolean(error && typeof error === "object" && "code" in error);
+async function importModule(id, url, cache2) {
+  const resolved = cache2 ? url : await cacheBust(url);
+  const moduleName = resolved.href;
+  const { default: defaultImport } = await importFunction(moduleName);
+  if (!defaultImport) {
+    throw new ConfigError(`"${id}" does not have a default export`);
+  }
+  return defaultImport;
 }
 async function internalImport(id, rootDir, { cache: cache2 }) {
   if (id.endsWith(".json")) {
@@ -48108,21 +48552,17 @@ async function internalImport(id, rootDir, { cache: cache2 }) {
     return JSON.parse(content);
   }
   try {
-    const url = await getModuleName(id, { cache: cache2, rootDir });
-    if (url.protocol !== "file:") {
+    const url = resolveModule(id, rootDir);
+    if (url?.protocol !== "file:") {
       return null;
     }
-    const moduleName = url.href;
-    const { default: defaultImport } = await importFunction(moduleName);
-    if (!defaultImport) {
-      throw new UserError(`"${id}" does not have a default export`);
-    }
-    return defaultImport;
+    return await importModule(id, url, cache2);
   } catch (err) {
-    if (isImportError(err) && err.code === "MODULE_NOT_FOUND" && !err.requireStack) {
-      return null;
+    if (isUserError(err)) {
+      throw err;
     }
-    throw err;
+    const error = ensureError(err);
+    throw new ConfigError(error.message, error);
   }
 }
 function isTransformer(value2) {
@@ -48644,64 +49084,6 @@ var HtmlValidate = class {
     return engine.getRuleDocumentation(message);
   }
   /**
-   * Get contextual documentation for the given rule.
-   *
-   * Typical usage:
-   *
-   * ```js
-   * const report = await htmlvalidate.validateFile("my-file.html");
-   * for (const result of report.results){
-   *   const config = await htmlvalidate.getConfigFor(result.filePath);
-   *   for (const message of result.messages){
-   *     const documentation = await htmlvalidate.getRuleDocumentation(message.ruleId, config, message.context);
-   *     // do something with documentation
-   *   }
-   * }
-   * ```
-   *
-   * @internal
-   * @deprecated Deprecated since 8.0.0, use [[getContextualDocumentation]] instead.
-   * @param ruleId - Rule to get documentation for.
-   * @param config - If set it provides more accurate description by using the
-   * correct configuration for the file.
-   * @param context - If set to `Message.context` some rules can provide
-   * contextual details and suggestions.
-   */
-  async getRuleDocumentation(ruleId, config2 = null, context = null) {
-    const c = config2 ?? this.getConfigFor("inline");
-    const engine = new Engine(await c, Parser2, { tracker: null });
-    return engine.getRuleDocumentation({ ruleId, context });
-  }
-  /**
-   * Get contextual documentation for the given rule.
-   *
-   * Typical usage:
-   *
-   * ```js
-   * const report = htmlvalidate.validateFileSync("my-file.html");
-   * for (const result of report.results){
-   *   const config = htmlvalidate.getConfigForSync(result.filePath);
-   *   for (const message of result.messages){
-   *     const documentation = htmlvalidate.getRuleDocumentationSync(message.ruleId, config, message.context);
-   *     // do something with documentation
-   *   }
-   * }
-   * ```
-   *
-   * @internal
-   * @deprecated Deprecated since 8.0.0, use [[getContextualDocumentationSync]] instead.
-   * @param ruleId - Rule to get documentation for.
-   * @param config - If set it provides more accurate description by using the
-   * correct configuration for the file.
-   * @param context - If set to `Message.context` some rules can provide
-   * contextual details and suggestions.
-   */
-  getRuleDocumentationSync(ruleId, config2 = null, context = null) {
-    const c = config2 ?? this.getConfigForSync("inline");
-    const engine = new Engine(c, Parser2, { tracker: null });
-    return engine.getRuleDocumentation({ ruleId, context });
-  }
-  /**
    * Create a parser configured for given filename.
    *
    * @internal
@@ -48857,7 +49239,7 @@ var FileSystemConfigLoader = class extends ConfigLoader {
       for (const configFile of findConfigurationFiles(this.fs, current)) {
         const local = this.loadFromFile(configFile);
         if (isThenable(local)) {
-          return this.fromFilenameAsync(filename);
+          return local.then(() => this.fromFilenameAsync(filename));
         }
         found = true;
         const merged = local.merge(this.resolvers, config2);
