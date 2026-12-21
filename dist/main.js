@@ -9265,19 +9265,19 @@ function directives(csp) {
   }
   return out;
 }
-function effectiveSources(csp, chain2) {
+function effectiveSources(csp, chain) {
   const all = directives(csp);
-  for (const name of chain2) {
+  for (const name of chain) {
     const sources = all.get(name);
     if (sources) return sources.map((s) => s.toLowerCase());
   }
   return void 0;
 }
-function strictDynamic(csp, chain2) {
-  return effectiveSources(csp, chain2)?.includes("'strict-dynamic'") ?? false;
+function strictDynamic(csp, chain) {
+  return effectiveSources(csp, chain)?.includes("'strict-dynamic'") ?? false;
 }
-function allowsHost(csp, host, chain2, self) {
-  const sources = effectiveSources(csp, chain2);
+function allowsHost(csp, host, chain, self) {
+  const sources = effectiveSources(csp, chain);
   if (!sources) return true;
   if (sources.includes("'strict-dynamic'")) return false;
   const name = withoutPort(host.toLowerCase());
@@ -13539,8 +13539,8 @@ function checkCspOrigins(site, report) {
     if (!csp) continue;
     const where = page.meta["content-security-policy"] ? file : "_headers";
     for (const { host, kind } of externalLoads(page)) {
-      const chain2 = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
-      if (allowsHost(csp, host, chain2, self)) continue;
+      const chain = kind === "script" ? SCRIPT_DIRECTIVES : STYLE_DIRECTIVES;
+      if (allowsHost(csp, host, chain, self)) continue;
       const key = `${where} ${kind} ${host}`;
       const entry = found.get(key) ?? { where, csp, host, kind, pages: [] };
       entry.pages.push(file);
@@ -13759,9 +13759,17 @@ var {
   allowedIfParentIsPresent: allowedIfParentIsPresent2,
   hasKeyword: hasKeyword2
 } = metadataHelper;
+var validAccessKey = {
+  name: "a single character",
+  pattern: /^.$/u
+};
 var validId = {
   name: "a valid id",
   pattern: /^\S+$/
+};
+var validInteger = {
+  name: "a integer",
+  pattern: /^-?\d+$/
 };
 var validPositiveInteger = {
   name: "a positive integer",
@@ -13859,7 +13867,7 @@ var html5 = {
   "*": {
     attributes: {
       accesskey: {
-        enum: [/./u],
+        enum: [validAccessKey],
         list: true
       },
       "aria-activedescendant": {
@@ -13913,10 +13921,14 @@ var html5 = {
       class: {},
       contenteditable: {
         omit: true,
-        enum: ["true", "false"]
+        enum: ["true", "false", "plaintext-only"]
       },
       contextmenu: {
         deprecated: true
+      },
+      /* https://html.spec.whatwg.org/multipage/custom-elements.html#the-customelementregistry-attribute */
+      customelementregistry: {
+        boolean: true
       },
       "data-*": {},
       dir: {
@@ -13924,6 +13936,10 @@ var html5 = {
       },
       draggable: {
         enum: ["true", "false"]
+      },
+      /* https://html.spec.whatwg.org/multipage/obsolete.html#non-conforming-features */
+      dropzone: {
+        deprecated: true
       },
       enterkeyhint: {
         enum: ["enter", "done", "go", "next", "previous", "search", "send"]
@@ -13955,7 +13971,11 @@ var html5 = {
       /* microdata */
       itemprop: {},
       /* microdata */
-      itemref: {},
+      itemref: {
+        list: true,
+        enum: [validId],
+        reference: "id"
+      },
       /* microdata */
       itemscope: {
         boolean: true
@@ -13965,6 +13985,10 @@ var html5 = {
       lang: {},
       nonce: {},
       "on*": {},
+      /* https://html.spec.whatwg.org/multipage/obsolete.html#non-conforming-features */
+      onshow: {
+        deprecated: true
+      },
       /* css-shadow */
       part: {},
       popover: {
@@ -13980,7 +14004,7 @@ var html5 = {
       },
       style: {},
       tabindex: {
-        enum: ["/-?\\d+/"]
+        enum: [validInteger]
       },
       title: {},
       translate: {
@@ -14556,9 +14580,6 @@ var html5 = {
     labelable: true,
     submitButton: isButtonSubmitButton,
     attributes: {
-      autofocus: {
-        boolean: true
-      },
       command: {
         enum: [
           "toggle-popover",
@@ -15436,13 +15457,7 @@ var html5 = {
         boolean: true
       },
       alt: {},
-      autocapitalize: {
-        enum: ["off", "none", "on", "sentences", "words", "characters"]
-      },
       autocomplete: {},
-      autofocus: {
-        boolean: true
-      },
       capture: {
         omit: true,
         enum: ["environment", "user"]
@@ -15503,9 +15518,6 @@ var html5 = {
       },
       hspace: {
         deprecated: true
-      },
-      inputmode: {
-        enum: ["none", "text", "decimal", "numeric", "tel", "search", "email", "url"]
       },
       ismap: {
         deprecated: true
@@ -16582,9 +16594,6 @@ var html5 = {
     labelable: true,
     attributes: {
       autocomplete: {},
-      autofocus: {
-        boolean: true
-      },
       disabled: {
         boolean: true
       },
@@ -16991,9 +17000,6 @@ var html5 = {
     labelable: true,
     attributes: {
       autocomplete: {},
-      autofocus: {
-        boolean: true
-      },
       cols: {
         enum: [validPositiveInteger]
       },
@@ -21420,8 +21426,8 @@ var RequiredValidationError = class extends BaseValidationError {
   }
   print() {
     const { message, params } = this.options;
-    const { error: error2, property, bold } = this.colors;
-    const line = error2(`${bold("REQUIRED")} ${message}`);
+    const { error: error2, property, bold: bold2 } = this.colors;
+    const line = error2(`${bold2("REQUIRED")} ${message}`);
     const output = [`${line}
 `];
     return output.concat(this.getCodeFrame(`${property(params.missingProperty)} is missing here!`));
@@ -21442,8 +21448,8 @@ var AdditionalPropValidationError = class extends BaseValidationError {
   }
   print() {
     const { message, params } = this.options;
-    const { error: error2, property, bold } = this.colors;
-    const line = error2(`${bold("ADDITIONAL PROPERTY")} ${message}`);
+    const { error: error2, property, bold: bold2 } = this.colors;
+    const line = error2(`${bold2("ADDITIONAL PROPERTY")} ${message}`);
     const output = [`${line}
 `];
     return output.concat(
@@ -21470,9 +21476,9 @@ var EnumValidationError = class extends BaseValidationError {
       message,
       params: { allowedValues }
     } = this.options;
-    const { error: error2, property, bold } = this.colors;
+    const { error: error2, property, bold: bold2 } = this.colors;
     const bestMatch = this.findBestMatch();
-    const line1 = error2(`${bold("ENUM")} ${message}`);
+    const line1 = error2(`${bold2("ENUM")} ${message}`);
     const line2 = error2(`(${allowedValues.join(", ")})`);
     const output = [line1, `${line2}
 `];
@@ -21514,8 +21520,8 @@ var EnumValidationError = class extends BaseValidationError {
 var DefaultValidationError = class extends BaseValidationError {
   print() {
     const { keyword, message } = this.options;
-    const { error: error2, property, bold } = this.colors;
-    const line = error2(`${bold(keyword.toUpperCase())} ${message}`);
+    const { error: error2, property, bold: bold2 } = this.colors;
+    const line = error2(`${bold2(keyword.toUpperCase())} ${message}`);
     const output = [`${line}
 `];
     return output.concat(this.getCodeFrame(`${property(keyword)} ${message}`));
@@ -21631,215 +21637,6 @@ var index_default = (schema2, data, errors, options = {}) => {
 
 // node_modules/html-validate/dist/esm/core.js
 var import_semver = __toESM(require_semver2(), 1);
-
-// node_modules/kleur/index.mjs
-var FORCE_COLOR;
-var NODE_DISABLE_COLORS;
-var NO_COLOR;
-var TERM;
-var isTTY = true;
-if (typeof process !== "undefined") {
-  ({ FORCE_COLOR, NODE_DISABLE_COLORS, NO_COLOR, TERM } = process.env || {});
-  isTTY = process.stdout && process.stdout.isTTY;
-}
-var $ = {
-  enabled: !NODE_DISABLE_COLORS && NO_COLOR == null && TERM !== "dumb" && (FORCE_COLOR != null && FORCE_COLOR !== "0" || isTTY),
-  // modifiers
-  reset: init(0, 0),
-  bold: init(1, 22),
-  dim: init(2, 22),
-  italic: init(3, 23),
-  underline: init(4, 24),
-  inverse: init(7, 27),
-  hidden: init(8, 28),
-  strikethrough: init(9, 29),
-  // colors
-  black: init(30, 39),
-  red: init(31, 39),
-  green: init(32, 39),
-  yellow: init(33, 39),
-  blue: init(34, 39),
-  magenta: init(35, 39),
-  cyan: init(36, 39),
-  white: init(37, 39),
-  gray: init(90, 39),
-  grey: init(90, 39),
-  // background colors
-  bgBlack: init(40, 49),
-  bgRed: init(41, 49),
-  bgGreen: init(42, 49),
-  bgYellow: init(43, 49),
-  bgBlue: init(44, 49),
-  bgMagenta: init(45, 49),
-  bgCyan: init(46, 49),
-  bgWhite: init(47, 49)
-};
-function run(arr, str) {
-  let i = 0, tmp, beg = "", end = "";
-  for (; i < arr.length; i++) {
-    tmp = arr[i];
-    beg += tmp.open;
-    end += tmp.close;
-    if (!!~str.indexOf(tmp.close)) {
-      str = str.replace(tmp.rgx, tmp.close + tmp.open);
-    }
-  }
-  return beg + str + end;
-}
-function chain(has, keys) {
-  let ctx = { has, keys };
-  ctx.reset = $.reset.bind(ctx);
-  ctx.bold = $.bold.bind(ctx);
-  ctx.dim = $.dim.bind(ctx);
-  ctx.italic = $.italic.bind(ctx);
-  ctx.underline = $.underline.bind(ctx);
-  ctx.inverse = $.inverse.bind(ctx);
-  ctx.hidden = $.hidden.bind(ctx);
-  ctx.strikethrough = $.strikethrough.bind(ctx);
-  ctx.black = $.black.bind(ctx);
-  ctx.red = $.red.bind(ctx);
-  ctx.green = $.green.bind(ctx);
-  ctx.yellow = $.yellow.bind(ctx);
-  ctx.blue = $.blue.bind(ctx);
-  ctx.magenta = $.magenta.bind(ctx);
-  ctx.cyan = $.cyan.bind(ctx);
-  ctx.white = $.white.bind(ctx);
-  ctx.gray = $.gray.bind(ctx);
-  ctx.grey = $.grey.bind(ctx);
-  ctx.bgBlack = $.bgBlack.bind(ctx);
-  ctx.bgRed = $.bgRed.bind(ctx);
-  ctx.bgGreen = $.bgGreen.bind(ctx);
-  ctx.bgYellow = $.bgYellow.bind(ctx);
-  ctx.bgBlue = $.bgBlue.bind(ctx);
-  ctx.bgMagenta = $.bgMagenta.bind(ctx);
-  ctx.bgCyan = $.bgCyan.bind(ctx);
-  ctx.bgWhite = $.bgWhite.bind(ctx);
-  return ctx;
-}
-function init(open, close) {
-  let blk = {
-    open: `\x1B[${open}m`,
-    close: `\x1B[${close}m`,
-    rgx: new RegExp(`\\x1b\\[${close}m`, "g")
-  };
-  return function(txt) {
-    if (this !== void 0 && this.has !== void 0) {
-      !!~this.has.indexOf(open) || (this.has.push(open), this.keys.push(blk));
-      return txt === void 0 ? this : $.enabled ? run(this.keys, txt + "") : txt + "";
-    }
-    return txt === void 0 ? chain([open], [blk]) : $.enabled ? run([blk], txt + "") : txt + "";
-  };
-}
-
-// node_modules/@html-validate/stylish/dist/esm/node.js
-var __create3 = Object.create;
-var __defProp3 = Object.defineProperty;
-var __getOwnPropDesc3 = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames3 = Object.getOwnPropertyNames;
-var __getProtoOf3 = Object.getPrototypeOf;
-var __hasOwnProp3 = Object.prototype.hasOwnProperty;
-var __commonJS3 = (cb, mod) => function __require() {
-  try {
-    return mod || (0, cb[__getOwnPropNames3(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-  } catch (e) {
-    throw mod = 0, e;
-  }
-};
-var __copyProps3 = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames3(from))
-      if (!__hasOwnProp3.call(to, key) && key !== except)
-        __defProp3(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc3(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM3 = (mod, isNodeMode, target) => (target = mod != null ? __create3(__getProtoOf3(mod)) : {}, __copyProps3(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp3(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
-var require_text_table = __commonJS3({
-  "node_modules/text-table/index.js"(exports, module) {
-    module.exports = function(rows_, opts) {
-      if (!opts) opts = {};
-      var hsep = opts.hsep === void 0 ? "  " : opts.hsep;
-      var align = opts.align || [];
-      var stringLength = opts.stringLength || function(s) {
-        return String(s).length;
-      };
-      var dotsizes = reduce(rows_, function(acc, row) {
-        forEach(row, function(c, ix) {
-          var n = dotindex(c);
-          if (!acc[ix] || n > acc[ix]) acc[ix] = n;
-        });
-        return acc;
-      }, []);
-      var rows = map(rows_, function(row) {
-        return map(row, function(c_, ix) {
-          var c = String(c_);
-          if (align[ix] === ".") {
-            var index = dotindex(c);
-            var size = dotsizes[ix] + (/\./.test(c) ? 1 : 2) - (stringLength(c) - index);
-            return c + Array(size).join(" ");
-          } else return c;
-        });
-      });
-      var sizes = reduce(rows, function(acc, row) {
-        forEach(row, function(c, ix) {
-          var n = stringLength(c);
-          if (!acc[ix] || n > acc[ix]) acc[ix] = n;
-        });
-        return acc;
-      }, []);
-      return map(rows, function(row) {
-        return map(row, function(c, ix) {
-          var n = sizes[ix] - stringLength(c) || 0;
-          var s = Array(Math.max(n + 1, 1)).join(" ");
-          if (align[ix] === "r" || align[ix] === ".") {
-            return s + c;
-          }
-          if (align[ix] === "c") {
-            return Array(Math.ceil(n / 2 + 1)).join(" ") + c + Array(Math.floor(n / 2 + 1)).join(" ");
-          }
-          return c + s;
-        }).join(hsep).replace(/\s+$/, "");
-      }).join("\n");
-    };
-    function dotindex(c) {
-      var m = /\.[^.]*$/.exec(c);
-      return m ? m.index + 1 : c.length;
-    }
-    function reduce(xs, f, init2) {
-      if (xs.reduce) return xs.reduce(f, init2);
-      var i = 0;
-      var acc = arguments.length >= 3 ? init2 : xs[i++];
-      for (; i < xs.length; i++) {
-        f(acc, xs[i], i);
-      }
-      return acc;
-    }
-    function forEach(xs, f) {
-      if (xs.forEach) return xs.forEach(f);
-      for (var i = 0; i < xs.length; i++) {
-        f.call(xs, xs[i], i);
-      }
-    }
-    function map(xs, f) {
-      if (xs.map) return xs.map(f);
-      var res = [];
-      for (var i = 0; i < xs.length; i++) {
-        res.push(f.call(xs, xs[i], i));
-      }
-      return res;
-    }
-  }
-});
-var import_text_table = __toESM3(require_text_table());
-
-// node_modules/html-validate/dist/esm/core.js
 var TextEditKind = class {
   static Insert = /* @__PURE__ */ Symbol("text-edit-insert");
   static Replace = /* @__PURE__ */ Symbol("text-edit-replace");
@@ -23673,10 +23470,10 @@ function parseCssDeclaration(value2) {
   const pairs = getCSSDeclarations(value2);
   return Object.fromEntries(pairs);
 }
-var __defProp4 = Object.defineProperty;
+var __defProp3 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
-    __defProp4(target, name, { get: all[name], enumerable: true });
+    __defProp3(target, name, { get: all[name], enumerable: true });
 };
 // @__NO_SIDE_EFFECTS__
 function nameFromFlags(flags) {
@@ -34571,7 +34368,7 @@ var TokenList = class extends Array {
 };
 var DOMTokenList = class extends TokenList {
   constructor(value2, location) {
-    super(value2, location, { delimiter: /[\t\n\r ]+/, skipEmpty: true });
+    super(value2, location, { delimiter: /[\t\n\f\r ]+/, skipEmpty: true });
   }
   /**
    * Unlike {@link TokenList} inherited array methods such as `filter()` and
@@ -36264,9 +36061,9 @@ function parseSeverity(value2) {
 var cacheKeyLegacy = /* @__PURE__ */ Symbol("aria-naming-legacy");
 var cacheKeyData = /* @__PURE__ */ Symbol("aria-naming");
 var defaultValue = "allowed";
-var presentationalRoles = ["none", "presentation"];
+var presentationalRoles$1 = ["none", "presentation"];
 function byRoleData(aria, role) {
-  const candidates = presentationalRoles.includes(role) ? presentationalRoles : [role];
+  const candidates = presentationalRoles$1.includes(role) ? presentationalRoles$1 : [role];
   const data = candidates.map((it) => aria.getRoleData(it)).filter((it) => it !== null);
   if (data.length === 0) {
     return null;
@@ -36633,7 +36430,7 @@ function hasAltText(image) {
   if (alt.value === null) {
     return false;
   }
-  return alt.isDynamic || alt.value.toString() !== "";
+  return alt.isDynamic || alt.value.toString().trim() !== "";
 }
 function hasAriaLabel(node) {
   const label = node.getAttribute("aria-label");
@@ -40649,6 +40446,178 @@ var DeprecatedRule = class extends Rule {
     return rules.filter((rule) => rule.deprecated);
   }
 };
+var HAS_ACCESSIBLE_TEXT_CACHE = Symbol(hasAccessibleName.name);
+function isHidden(node, context) {
+  const { reference } = context;
+  if (reference?.isSameNode(node)) {
+    return false;
+  }
+  return !inAccessibilityTree(node);
+}
+function hasImgAltText$1(node, context) {
+  if (node.is("img")) {
+    return hasAltText(node);
+  }
+  if (node.is("svg")) {
+    return node.textContent.trim() !== "";
+  }
+  for (const img of node.querySelectorAll("img, svg")) {
+    const hasName = hasAccessibleNameImpl(img, context);
+    if (hasName) {
+      return true;
+    }
+  }
+  return false;
+}
+function hasLabel(node) {
+  const value2 = node.getAttributeValue("aria-label") ?? "";
+  return Boolean(value2.trim());
+}
+function isLabelledby(node, context) {
+  const { document, reference } = context;
+  if (reference) {
+    return false;
+  }
+  const ariaLabelledby = node.ariaLabelledby;
+  if (ariaLabelledby instanceof DynamicValue) {
+    return true;
+  }
+  if (ariaLabelledby === null) {
+    return false;
+  }
+  return ariaLabelledby.some((id) => {
+    const selector2 = generateIdSelector(id);
+    return document.querySelectorAll(selector2).some((child) => {
+      return hasAccessibleNameImpl(child, {
+        document,
+        reference: child
+      });
+    });
+  });
+}
+function hasAccessibleNameImpl(current, context) {
+  const { reference } = context;
+  if (isHidden(current, context)) {
+    return false;
+  }
+  const ignoreHiddenRoot = Boolean(reference?.isSameNode(current));
+  const text = classifyNodeText(current, { accessible: true, ignoreHiddenRoot });
+  if (text !== TextClassification.EMPTY_TEXT) {
+    return true;
+  }
+  if (hasImgAltText$1(current, context)) {
+    return true;
+  }
+  if (hasLabel(current)) {
+    return true;
+  }
+  if (isLabelledby(current, context)) {
+    return true;
+  }
+  return false;
+}
+function hasAccessibleName(current) {
+  if (current.cacheExists(HAS_ACCESSIBLE_TEXT_CACHE)) {
+    return Boolean(current.cacheGet(HAS_ACCESSIBLE_TEXT_CACHE));
+  }
+  const document = current.ownerDocument;
+  if (!document) {
+    return false;
+  }
+  const result = hasAccessibleNameImpl(current, {
+    document,
+    reference: null
+  });
+  return current.cacheSet(HAS_ACCESSIBLE_TEXT_CACHE, result);
+}
+function hasAccessibleNameFromLabelledby(current) {
+  const document = current.ownerDocument;
+  if (!document) {
+    return false;
+  }
+  return isLabelledby(current, { document, reference: null });
+}
+var defaults$s = {
+  allowTitle: false
+};
+var roles$1 = /* @__PURE__ */ new Set(["dialog", "alertdialog"]);
+var presentationalRoles = /* @__PURE__ */ new Set(["presentation", "none"]);
+var selector$1 = "dialog, [role]";
+function hasNonEmptyAttribute$1(node, key) {
+  const value2 = node.getAttributeValue(key);
+  return Boolean(value2?.trim());
+}
+function isDialog(node) {
+  const role = node.nominalRole;
+  if (role !== null) {
+    if (presentationalRoles.has(role) && node.is("dialog")) {
+      return true;
+    }
+    return roles$1.has(role);
+  }
+  if (!node.is("dialog")) {
+    return false;
+  }
+  const attr = node.getAttribute("role");
+  return !attr?.isDynamic;
+}
+var DialogName = class extends Rule {
+  constructor(options) {
+    super({ ...defaults$s, ...options });
+  }
+  static schema() {
+    return {
+      allowTitle: {
+        type: "boolean"
+      }
+    };
+  }
+  documentation() {
+    const { allowTitle } = this.options;
+    return {
+      description: [
+        "Dialogs must have an accessible name so assistive technology can announce what the dialog is about.",
+        "The name is not computed from the content of the dialog.",
+        "",
+        "The following elements / roles are considered dialogs:",
+        "",
+        "  - `<dialog>`",
+        '  - `[role="dialog"]`',
+        '  - `[role="alertdialog"]`',
+        "",
+        "To fix this either:",
+        "",
+        "  - Add `aria-label`.",
+        "  - Add `aria-labelledby` referencing an element with text.",
+        ...allowTitle ? ["  - Add `title` (not recommended as a primary method)."] : []
+      ].join("\n"),
+      url: "https://html-validate.org/rules/dialog-name.html"
+    };
+  }
+  setup() {
+    this.on("dom:ready", (event) => {
+      const dialogs = event.document.querySelectorAll(selector$1).filter(isDialog);
+      for (const dialog of dialogs) {
+        this.validateDialog(dialog);
+      }
+    });
+  }
+  validateDialog(dialog) {
+    if (!inAccessibilityTree(dialog)) {
+      return;
+    }
+    if (hasNonEmptyAttribute$1(dialog, "aria-label") || hasAccessibleNameFromLabelledby(dialog)) {
+      return;
+    }
+    if (this.options.allowTitle && hasNonEmptyAttribute$1(dialog, "title")) {
+      return;
+    }
+    this.report({
+      node: dialog,
+      message: "Dialogs must have an accessible name (aria-label or aria-labelledby)"
+    });
+  }
+};
 var NoStyleTag$1 = class NoStyleTag extends Rule {
   static fixable = true;
   documentation() {
@@ -40679,12 +40648,12 @@ var NoStyleTag$1 = class NoStyleTag extends Rule {
     });
   }
 };
-var defaults$s = {
+var defaults$r = {
   style: "uppercase"
 };
 var DoctypeStyle = class extends Rule {
   constructor(options) {
-    super({ ...defaults$s, ...options });
+    super({ ...defaults$r, ...options });
   }
   static fixable = true;
   static schema() {
@@ -40729,14 +40698,14 @@ var DoctypeStyle = class extends Rule {
     });
   }
 };
-var defaults$r = {
+var defaults$q = {
   style: "lowercase",
   ignoreForeign: true
 };
 var ElementCase = class extends Rule {
   style;
   constructor(options) {
-    super({ ...defaults$r, ...options });
+    super({ ...defaults$q, ...options });
     this.style = new CaseStyle(this.options.style, "element-case");
   }
   static fixable = true;
@@ -40823,7 +40792,7 @@ var ElementCase = class extends Rule {
     });
   }
 };
-var defaults$q = {
+var defaults$p = {
   pattern: "^[a-z][a-z0-9\\-._]*-[a-z0-9\\-._]*$",
   whitelist: [],
   blacklist: []
@@ -40831,7 +40800,7 @@ var defaults$q = {
 var ElementName = class extends Rule {
   pattern;
   constructor(options) {
-    super({ ...defaults$q, ...options });
+    super({ ...defaults$p, ...options });
     this.pattern = new RegExp(this.options.pattern);
   }
   static schema() {
@@ -40868,7 +40837,7 @@ var ElementName = class extends Rule {
         ...context.blacklist.map((cur) => `- ${cur}`)
       ];
     }
-    if (context.pattern !== defaults$q.pattern) {
+    if (context.pattern !== defaults$p.pattern) {
       return [
         `<${context.tagName}> is not a valid element name. This project is configured to only allow names matching the following regular expression:`,
         "",
@@ -41133,7 +41102,7 @@ function getRuleDescription$1(context) {
   }
   return [preamble];
 }
-function formatMessage$1(node, parent2, rules) {
+function formatMessage(node, parent2, rules) {
   const nodeName = node.annotatedName;
   const parentName = parent2.annotatedName;
   if (!isFormattable(rules)) {
@@ -41170,7 +41139,7 @@ var ElementPermittedParent = class extends Rule {
         if (Validator.validatePermitted(parent2, rules)) {
           return;
         }
-        const message = formatMessage$1(node, parent2, rules);
+        const message = formatMessage(node, parent2, rules);
         const context = {
           parent: parent2.annotatedName,
           child: node.annotatedName,
@@ -41337,7 +41306,7 @@ var ElementRequiredContent = class extends Rule {
   }
 };
 var selector = ["h1", "h2", "h3", "h4", "h5", "h6"].join(",");
-function hasImgAltText$1(node) {
+function hasImgAltText(node) {
   return hasAltText(node);
 }
 function hasSvgTitle(node) {
@@ -41360,7 +41329,7 @@ var EmptyHeading = class extends Rule {
   }
   validateHeading(heading) {
     const img = heading.querySelectorAll("img");
-    if (img.some(hasImgAltText$1)) {
+    if (img.some(hasImgAltText)) {
       return;
     }
     const svg = heading.querySelectorAll("svg");
@@ -41418,7 +41387,7 @@ var EmptyTitle = class extends Rule {
     });
   }
 };
-var defaults$p = {
+var defaults$o = {
   allowArrayBrackets: true,
   allowCheckboxDefault: true,
   shared: ["radio", "button", "reset", "submit"]
@@ -41485,7 +41454,7 @@ function getDocumentation(context) {
 }
 var FormDupName = class extends Rule {
   constructor(options) {
-    super({ ...defaults$p, ...options });
+    super({ ...defaults$o, ...options });
   }
   static schema() {
     return {
@@ -41641,7 +41610,7 @@ var FormDupName = class extends Rule {
     return elements;
   }
 };
-var defaults$o = {
+var defaults$n = {
   allowMultipleH1: false,
   minInitialRank: "h1",
   sectioningRoots: ["dialog", '[role="dialog"]', '[role="alertdialog"]'],
@@ -41674,7 +41643,7 @@ var HeadingLevel = class extends Rule {
   minSectioningRootInitialRank;
   stack = [];
   constructor(options) {
-    super({ ...defaults$o, ...options });
+    super({ ...defaults$n, ...options });
     this.minInitialRank = parseMaxInitial(this.options.minInitialRank);
     this.minSectioningRootInitialRank = this.options.minSectioningRootInitialRank === "auto" ? "auto" : parseMaxInitial(this.options.minSectioningRootInitialRank);
     this.sectionRoots = this.options.sectioningRoots.map((it) => new Compound(it));
@@ -41939,7 +41908,7 @@ var HiddenFocusable = class extends Rule {
     });
   }
 };
-var defaults$n = {
+var defaults$m = {
   pattern: "kebabcase"
 };
 function exclude$1(set, ...values) {
@@ -41955,7 +41924,7 @@ var IdPattern = class extends BasePatternRule {
     super({
       ruleId: "id-pattern",
       attr: "id",
-      options: { ...defaults$n, ...options },
+      options: { ...defaults$m, ...options },
       allowedPatterns
     });
   }
@@ -42180,90 +42149,6 @@ var InputAttributes = class extends Rule {
     });
   }
 };
-var HAS_ACCESSIBLE_TEXT_CACHE = Symbol(hasAccessibleName.name);
-function isHidden(node, context) {
-  const { reference } = context;
-  if (reference?.isSameNode(node)) {
-    return false;
-  }
-  return !inAccessibilityTree(node);
-}
-function hasImgAltText(node, context) {
-  if (node.is("img")) {
-    return hasAltText(node);
-  }
-  if (node.is("svg")) {
-    return node.textContent.trim() !== "";
-  }
-  for (const img of node.querySelectorAll("img, svg")) {
-    const hasName = hasAccessibleNameImpl(img, context);
-    if (hasName) {
-      return true;
-    }
-  }
-  return false;
-}
-function hasLabel(node) {
-  const value2 = node.getAttributeValue("aria-label") ?? "";
-  return Boolean(value2.trim());
-}
-function isLabelledby(node, context) {
-  const { document, reference } = context;
-  if (reference) {
-    return false;
-  }
-  const ariaLabelledby = node.ariaLabelledby;
-  if (ariaLabelledby instanceof DynamicValue) {
-    return true;
-  }
-  if (ariaLabelledby === null) {
-    return false;
-  }
-  return ariaLabelledby.some((id) => {
-    const selector2 = generateIdSelector(id);
-    return document.querySelectorAll(selector2).some((child) => {
-      return hasAccessibleNameImpl(child, {
-        document,
-        reference: child
-      });
-    });
-  });
-}
-function hasAccessibleNameImpl(current, context) {
-  const { reference } = context;
-  if (isHidden(current, context)) {
-    return false;
-  }
-  const ignoreHiddenRoot = Boolean(reference?.isSameNode(current));
-  const text = classifyNodeText(current, { accessible: true, ignoreHiddenRoot });
-  if (text !== TextClassification.EMPTY_TEXT) {
-    return true;
-  }
-  if (hasImgAltText(current, context)) {
-    return true;
-  }
-  if (hasLabel(current)) {
-    return true;
-  }
-  if (isLabelledby(current, context)) {
-    return true;
-  }
-  return false;
-}
-function hasAccessibleName(current) {
-  if (current.cacheExists(HAS_ACCESSIBLE_TEXT_CACHE)) {
-    return Boolean(current.cacheGet(HAS_ACCESSIBLE_TEXT_CACHE));
-  }
-  const document = current.ownerDocument;
-  if (!document) {
-    return false;
-  }
-  const result = hasAccessibleNameImpl(current, {
-    document,
-    reference: null
-  });
-  return current.cacheSet(HAS_ACCESSIBLE_TEXT_CACHE, result);
-}
 function isIgnored(node) {
   if (node.is("input")) {
     const type2 = node.getAttributeValue("type")?.toLowerCase();
@@ -42370,13 +42255,13 @@ function findLabelByParent(el) {
   }
   return [];
 }
-var defaults$m = {
+var defaults$l = {
   maxlength: 70
 };
 var LongTitle = class extends Rule {
   maxlength;
   constructor(options) {
-    super({ ...defaults$m, ...options });
+    super({ ...defaults$l, ...options });
     this.maxlength = this.options.maxlength;
   }
   static schema() {
@@ -42480,12 +42365,12 @@ var MapIdName = class extends Rule {
     });
   }
 };
-var defaults$l = {
+var defaults$k = {
   allowLongDelay: false
 };
 var MetaRefresh = class extends Rule {
   constructor(options) {
-    super({ ...defaults$l, ...options });
+    super({ ...defaults$k, ...options });
   }
   documentation() {
     return {
@@ -42616,7 +42501,7 @@ var MultipleLabeledControls = class extends Rule {
     return controls.length + 1;
   }
 };
-var defaults$k = {
+var defaults$j = {
   pattern: "camelcase"
 };
 function exclude(set, ...values) {
@@ -42632,7 +42517,7 @@ var NamePattern = class extends BasePatternRule {
     super({
       ruleId: "name-pattern",
       attr: "name",
-      options: { ...defaults$k, ...options },
+      options: { ...defaults$j, ...options },
       allowedPatterns
     });
   }
@@ -42711,13 +42596,13 @@ var NoAbstractRole = class extends Rule {
     });
   }
 };
-var defaults$j = {
+var defaults$i = {
   include: null,
   exclude: null
 };
 var NoAutoplay = class extends Rule {
   constructor(options) {
-    super({ ...defaults$j, ...options });
+    super({ ...defaults$i, ...options });
   }
   documentation(context) {
     return {
@@ -42953,13 +42838,13 @@ var NoDupClass = class extends Rule {
   }
 };
 var CACHE_KEY = /* @__PURE__ */ Symbol("no-dup-id");
-var defaults$i = {
+var defaults$h = {
   include: null,
   exclude: null
 };
 var NoDupID = class extends Rule {
   constructor(options) {
-    super({ ...defaults$i, ...options });
+    super({ ...defaults$h, ...options });
   }
   static schema() {
     return {
@@ -43160,7 +43045,7 @@ var NoImplicitInputType = class extends Rule {
     });
   }
 };
-var defaults$h = {
+var defaults$g = {
   include: null,
   exclude: null,
   allowedProperties: ["display"],
@@ -43168,7 +43053,7 @@ var defaults$h = {
 };
 var NoInlineStyle = class extends Rule {
   constructor(options) {
-    super({ ...defaults$h, ...options });
+    super({ ...defaults$g, ...options });
   }
   static schema() {
     return {
@@ -43377,7 +43262,7 @@ var NoMultipleMain = class extends Rule {
     });
   }
 };
-var defaults$g = {
+var defaults$f = {
   relaxed: false
 };
 var textRegexp = /(<|&(?![\d#A-Z]+;))/gi;
@@ -43395,7 +43280,7 @@ var replacementTable = {
 var NoRawCharacters = class extends Rule {
   relaxed;
   constructor(options) {
-    super({ ...defaults$g, ...options });
+    super({ ...defaults$f, ...options });
     this.relaxed = this.options.relaxed;
   }
   static fixable = true;
@@ -43571,13 +43456,13 @@ var NoRedundantFor = class extends Rule {
     });
   }
 };
-var defaults$f = {
+var defaults$e = {
   include: null,
   exclude: null
 };
 var NoRedundantRole = class extends Rule {
   constructor(options) {
-    super({ ...defaults$f, ...options });
+    super({ ...defaults$e, ...options });
   }
   documentation(context) {
     const { role, tagName } = context;
@@ -43651,13 +43536,13 @@ var NoRedundantRole = class extends Rule {
   }
 };
 var xmlns = /^[^:]+:.+$/;
-var defaults$e = {
+var defaults$d = {
   ignoreForeign: true,
   ignoreXML: true
 };
 var NoSelfClosing = class extends Rule {
   constructor(options) {
-    super({ ...defaults$e, ...options });
+    super({ ...defaults$d, ...options });
   }
   static schema() {
     return {
@@ -43711,12 +43596,12 @@ function isRelevant(node, options) {
   }
   return true;
 }
-var defaults$d = {
+var defaults$c = {
   allowTemplate: true
 };
 var NoStyleTag2 = class extends Rule {
   constructor(options) {
-    super({ ...defaults$d, ...options });
+    super({ ...defaults$c, ...options });
   }
   static schema() {
     return {
@@ -43841,13 +43726,13 @@ var NoUnknownAttributes = class extends Rule {
     });
   }
 };
-var defaults$c = {
+var defaults$b = {
   include: null,
   exclude: null
 };
 var NoUnknownElements = class extends Rule {
   constructor(options) {
-    super({ ...defaults$c, ...options });
+    super({ ...defaults$b, ...options });
   }
   static schema() {
     return {
@@ -43963,13 +43848,13 @@ var replacement = {
   reset: '<button type="reset">',
   image: '<button type="button">'
 };
-var defaults$b = {
+var defaults$a = {
   include: null,
   exclude: null
 };
 var PreferButton = class extends Rule {
   constructor(options) {
-    super({ ...defaults$b, ...options });
+    super({ ...defaults$a, ...options });
   }
   static schema() {
     return {
@@ -44039,7 +43924,7 @@ var PreferButton = class extends Rule {
     });
   }
 };
-var defaults$a = {
+var defaults$9 = {
   mapping: {
     article: "article",
     banner: "header",
@@ -44072,7 +43957,7 @@ function hasImplicitRole(element, role) {
 }
 var PreferNativeElement = class extends Rule {
   constructor(options) {
-    super({ ...defaults$a, ...options });
+    super({ ...defaults$9, ...options });
   }
   static schema() {
     return {
@@ -44179,7 +44064,7 @@ var PreferTbody = class extends Rule {
     });
   }
 };
-var defaults$9 = {
+var defaults$8 = {
   prefer: "none"
 };
 var synonym = {
@@ -44193,7 +44078,7 @@ function isOnlyBothSynonyms(roles2) {
 }
 var PresentationRoleStyle = class extends Rule {
   constructor(options) {
-    super({ ...defaults$9, ...options });
+    super({ ...defaults$8, ...options });
   }
   static fixable = true;
   static schema() {
@@ -44257,12 +44142,12 @@ var PresentationRoleStyle = class extends Rule {
     });
   }
 };
-var defaults$8 = {
+var defaults$7 = {
   tags: ["script", "style"]
 };
 var RequireCSPNonce = class extends Rule {
   constructor(options) {
-    super({ ...defaults$8, ...options });
+    super({ ...defaults$7, ...options });
   }
   static schema() {
     return {
@@ -44312,7 +44197,7 @@ var RequireCSPNonce = class extends Rule {
     });
   }
 };
-var defaults$7 = {
+var defaults$6 = {
   target: "all",
   include: null,
   exclude: null
@@ -44341,7 +44226,7 @@ function linkSupportsSri(node) {
 var RequireSri = class extends Rule {
   target;
   constructor(options) {
-    super({ ...defaults$7, ...options });
+    super({ ...defaults$6, ...options });
     this.target = this.options.target;
   }
   static schema() {
@@ -44522,7 +44407,7 @@ var SvgFocusable = class extends Rule {
     });
   }
 };
-var defaults$6 = {
+var defaults$5 = {
   characters: [
     { pattern: " ", replacement: "&nbsp;", description: "non-breaking space" },
     { pattern: "-", replacement: "&#8209;", description: "non-breaking hyphen" }
@@ -44557,7 +44442,7 @@ function matchAll(text, regexp2) {
 var TelNonBreaking = class extends Rule {
   regex;
   constructor(options) {
-    super({ ...defaults$6, ...options });
+    super({ ...defaults$5, ...options });
     this.regex = constructRegex(this.options.characters);
   }
   static fixable = true;
@@ -44972,7 +44857,7 @@ var UniqueLandmark = class extends Rule {
     }
   }
 };
-var defaults$5 = {
+var defaults$4 = {
   ignoreCase: false,
   requireSemicolon: true
 };
@@ -45015,7 +44900,7 @@ function getDescription(context, options) {
 }
 var UnknownCharReference = class extends Rule {
   constructor(options) {
-    super({ ...defaults$5, ...options });
+    super({ ...defaults$4, ...options });
   }
   static schema() {
     return {
@@ -45704,12 +45589,12 @@ var ValidFor = class extends Rule {
     });
   }
 };
-var defaults$4 = {
+var defaults$3 = {
   relaxed: false
 };
 var ValidID = class extends Rule {
   constructor(options) {
-    super({ ...defaults$4, ...options });
+    super({ ...defaults$3, ...options });
   }
   static schema() {
     return {
@@ -45815,6 +45700,139 @@ var ValidID = class extends Rule {
     return event.key === "id";
   }
 };
+var headerRoles = /* @__PURE__ */ new Set(["columnheader", "rowheader"]);
+function getHeaders(node) {
+  const attr = node.getAttribute("headers");
+  if (!isStaticAttribute(attr) || !attr.value) {
+    return null;
+  }
+  return new DOMTokenList(attr.value, attr.valueLocation);
+}
+function getTarget(document, id) {
+  return document.querySelector(generateIdSelector(id));
+}
+function isHeaderCell(target) {
+  if (target.is("th")) {
+    return true;
+  }
+  if (!target.is("td")) {
+    return false;
+  }
+  const role = target.nominalRole;
+  return role === null || headerRoles.has(role);
+}
+function isInTable(target, table2) {
+  const targetTable = target.closest("table");
+  return targetTable !== null && table2.isSameNode(targetTable);
+}
+function isReachable(document, table2, start, needle) {
+  const visited = /* @__PURE__ */ new Set();
+  const queue = [start];
+  let current;
+  while (current = queue.shift()) {
+    if (current.isSameNode(needle)) {
+      return true;
+    }
+    if (visited.has(current.unique)) {
+      continue;
+    }
+    visited.add(current.unique);
+    const tokens = getHeaders(current)?.iterator() ?? [];
+    for (const { item } of tokens) {
+      const target = getTarget(document, item);
+      if (target && isHeaderCell(target) && isInTable(target, table2)) {
+        queue.push(target);
+      }
+    }
+  }
+  return false;
+}
+var ValidTableHeaders = class extends Rule {
+  documentation(context) {
+    const url = "https://html-validate.org/rules/valid-table-headers.html";
+    switch (context) {
+      case "self-reference":
+        return {
+          description: "The `headers` attribute of a table cell must not reference the cell itself.",
+          url
+        };
+      case "cyclic-reference":
+        return {
+          description: "The `headers` attribute of a table cell must not indirectly reference the cell itself through the `headers` attribute of another cell.",
+          url
+        };
+      case "not-header-cell":
+        return {
+          description: "The `headers` attribute of a table cell must reference `<th>` elements.",
+          url
+        };
+      case "different-table":
+        return {
+          description: "The `headers` attribute of a table cell must reference `<th>` elements in the same `<table>` as the cell.",
+          url
+        };
+    }
+  }
+  setup() {
+    this.on("dom:ready", (event) => {
+      const { document } = event;
+      for (const node of document.querySelectorAll("td[headers], th[headers]")) {
+        this.validateCell(document, node);
+      }
+    });
+  }
+  validateCell(document, node) {
+    const tokens = getHeaders(node);
+    const table2 = node.closest("table");
+    if (!tokens || !table2) {
+      return;
+    }
+    for (const { item, location } of tokens.iterator()) {
+      const target = getTarget(document, item);
+      if (!target) {
+        continue;
+      }
+      const context = this.getError(document, node, table2, target);
+      if (!context) {
+        continue;
+      }
+      this.report({
+        node,
+        message: this.getMessage(context, item),
+        location,
+        context,
+        related: context === "self-reference" ? [] : [{ kind: "element", node: target }]
+      });
+    }
+  }
+  getError(document, node, table2, target) {
+    if (target.isSameNode(node)) {
+      return "self-reference";
+    }
+    if (!isHeaderCell(target)) {
+      return "not-header-cell";
+    }
+    if (!isInTable(target, table2)) {
+      return "different-table";
+    }
+    if (isHeaderCell(node) && isReachable(document, table2, target, node)) {
+      return "cyclic-reference";
+    }
+    return null;
+  }
+  getMessage(context, id) {
+    switch (context) {
+      case "self-reference":
+        return `"headers" attribute must not reference the cell itself`;
+      case "cyclic-reference":
+        return `"headers" attribute must not reference "${id}" as it leads back to this cell (circular reference)`;
+      case "not-header-cell":
+        return `"headers" attribute must reference a <th> element`;
+      case "different-table":
+        return `"headers" attribute must reference a <th> element in the same <table>`;
+    }
+  }
+};
 var VoidContent = class extends Rule {
   documentation(context) {
     const doc = {
@@ -45846,13 +45864,13 @@ var VoidContent = class extends Rule {
     });
   }
 };
-var defaults$3 = {
+var defaults$2 = {
   style: "omit"
 };
 var VoidStyle = class extends Rule {
   style;
   constructor(options) {
-    super({ ...defaults$3, ...options });
+    super({ ...defaults$2, ...options });
     this.style = parseStyle(this.options.style);
   }
   static schema() {
@@ -46071,13 +46089,27 @@ var H36 = class extends Rule {
     });
   }
 };
-var defaults$2 = {
+var defaults$1 = {
   allowEmpty: true,
   alias: []
 };
+function classifyAlt(node) {
+  const alt = node.getAttribute("alt");
+  if (!alt) {
+    return "missing";
+  }
+  if (alt.isDynamic) {
+    return "text";
+  }
+  const value2 = alt.value?.toString() ?? "";
+  if (value2 === "") {
+    return "empty";
+  }
+  return value2.trim() === "" ? "whitespace" : "text";
+}
 var H37 = class extends Rule {
   constructor(options) {
-    super({ ...defaults$2, ...options });
+    super({ ...defaults$1, ...options });
     if (!Array.isArray(this.options.alias)) {
       this.options.alias = [this.options.alias];
     }
@@ -46121,7 +46153,8 @@ var H37 = class extends Rule {
     if (!inAccessibilityTree(node)) {
       return;
     }
-    if (Boolean(node.getAttributeValue("alt")) || node.hasAttribute("alt") && this.options.allowEmpty) {
+    const kind = classifyAlt(node);
+    if (kind === "text" || kind === "empty" && this.options.allowEmpty) {
       return;
     }
     for (const attr of this.options.alias) {
@@ -46130,23 +46163,24 @@ var H37 = class extends Rule {
       }
     }
     const tag = node.annotatedName;
-    if (node.hasAttribute("alt")) {
-      const attr = node.getAttribute("alt");
-      this.report({
-        node,
-        message: `${tag} cannot have empty "alt" attribute`,
-        location: attr.keyLocation
-      });
-    } else {
+    const alt = node.getAttribute("alt");
+    if (!alt) {
       this.report({
         node,
         message: `${tag} is missing required "alt" attribute`,
         location: node.location
       });
+      return;
     }
+    const message = kind === "whitespace" ? `${tag} cannot have whitespace-only "alt" attribute` : `${tag} cannot have empty "alt" attribute`;
+    this.report({
+      node,
+      message,
+      location: alt.keyLocation
+    });
   }
 };
-var defaults$1 = {
+var defaults = {
   strict: false
 };
 var { enum: validScopes } = html5.th.attributes.scope;
@@ -46193,7 +46227,7 @@ function isSimpleTable(table2) {
 }
 var H63 = class extends Rule {
   constructor(options) {
-    super({ ...defaults$1, ...options });
+    super({ ...defaults, ...options });
   }
   static schema() {
     return {
@@ -46334,6 +46368,7 @@ var bundledRules = {
   deprecated: Deprecated,
   "deprecated-class": DeprecatedClass,
   "deprecated-rule": DeprecatedRule,
+  "dialog-name": DialogName,
   "doctype-html": NoStyleTag$1,
   "doctype-style": DoctypeStyle,
   "element-case": ElementCase,
@@ -46401,6 +46436,7 @@ var bundledRules = {
   "valid-autocomplete": ValidAutocomplete,
   "valid-for": ValidFor,
   "valid-id": ValidID,
+  "valid-table-headers": ValidTableHeaders,
   "void-content": VoidContent,
   "void-style": VoidStyle,
   ...bundledRules$1
@@ -46593,6 +46629,7 @@ var config$5 = {
     "aria-hidden-html": "error",
     "aria-label-misuse": ["error", { allowAnyNamable: false }],
     "deprecated-rule": "warn",
+    "dialog-name": "error",
     "empty-heading": "error",
     "empty-title": "error",
     "hidden-focusable": "error",
@@ -46675,6 +46712,7 @@ var config$1 = {
     "close-order": "error",
     deprecated: "error",
     "deprecated-rule": "warn",
+    "dialog-name": "error",
     "doctype-html": "error",
     "doctype-style": "error",
     "element-case": "error",
@@ -46731,6 +46769,7 @@ var config$1 = {
     "valid-autocomplete": "error",
     "valid-for": "error",
     "valid-id": ["error", { relaxed: false }],
+    "valid-table-headers": "error",
     void: "off",
     "void-content": "error",
     "void-style": "error",
@@ -46779,6 +46818,7 @@ var config = {
     "valid-autocomplete": "error",
     "valid-for": "error",
     "valid-id": ["error", { relaxed: true }],
+    "valid-table-headers": "error",
     "void-content": "error"
   }
 };
@@ -48532,6 +48572,148 @@ import fs, { existsSync as existsSync2 } from "node:fs";
 import fs$1 from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+
+// node_modules/@html-validate/stylish/dist/esm/node.js
+import { styleText } from "node:util";
+var __create3 = Object.create;
+var __defProp4 = Object.defineProperty;
+var __getOwnPropDesc3 = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames3 = Object.getOwnPropertyNames;
+var __getProtoOf3 = Object.getPrototypeOf;
+var __hasOwnProp3 = Object.prototype.hasOwnProperty;
+var __commonJS3 = (cb, mod) => function __require() {
+  try {
+    return mod || (0, cb[__getOwnPropNames3(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
+};
+var __export2 = (target, all) => {
+  for (var name in all)
+    __defProp4(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps3 = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames3(from))
+      if (!__hasOwnProp3.call(to, key) && key !== except)
+        __defProp4(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc3(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM3 = (mod, isNodeMode, target) => (target = mod != null ? __create3(__getProtoOf3(mod)) : {}, __copyProps3(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp4(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var require_text_table = __commonJS3({
+  "node_modules/text-table/index.js"(exports, module) {
+    module.exports = function(rows_, opts) {
+      if (!opts) opts = {};
+      var hsep = opts.hsep === void 0 ? "  " : opts.hsep;
+      var align = opts.align || [];
+      var stringLength = opts.stringLength || function(s) {
+        return String(s).length;
+      };
+      var dotsizes = reduce(rows_, function(acc, row) {
+        forEach(row, function(c, ix) {
+          var n = dotindex(c);
+          if (!acc[ix] || n > acc[ix]) acc[ix] = n;
+        });
+        return acc;
+      }, []);
+      var rows = map(rows_, function(row) {
+        return map(row, function(c_, ix) {
+          var c = String(c_);
+          if (align[ix] === ".") {
+            var index = dotindex(c);
+            var size = dotsizes[ix] + (/\./.test(c) ? 1 : 2) - (stringLength(c) - index);
+            return c + Array(size).join(" ");
+          } else return c;
+        });
+      });
+      var sizes = reduce(rows, function(acc, row) {
+        forEach(row, function(c, ix) {
+          var n = stringLength(c);
+          if (!acc[ix] || n > acc[ix]) acc[ix] = n;
+        });
+        return acc;
+      }, []);
+      return map(rows, function(row) {
+        return map(row, function(c, ix) {
+          var n = sizes[ix] - stringLength(c) || 0;
+          var s = Array(Math.max(n + 1, 1)).join(" ");
+          if (align[ix] === "r" || align[ix] === ".") {
+            return s + c;
+          }
+          if (align[ix] === "c") {
+            return Array(Math.ceil(n / 2 + 1)).join(" ") + c + Array(Math.floor(n / 2 + 1)).join(" ");
+          }
+          return c + s;
+        }).join(hsep).replace(/\s+$/, "");
+      }).join("\n");
+    };
+    function dotindex(c) {
+      var m = /\.[^.]*$/.exec(c);
+      return m ? m.index + 1 : c.length;
+    }
+    function reduce(xs, f, init) {
+      if (xs.reduce) return xs.reduce(f, init);
+      var i = 0;
+      var acc = arguments.length >= 3 ? init : xs[i++];
+      for (; i < xs.length; i++) {
+        f(acc, xs[i], i);
+      }
+      return acc;
+    }
+    function forEach(xs, f) {
+      if (xs.forEach) return xs.forEach(f);
+      for (var i = 0; i < xs.length; i++) {
+        f.call(xs, xs[i], i);
+      }
+    }
+    function map(xs, f) {
+      if (xs.map) return xs.map(f);
+      var res = [];
+      for (var i = 0; i < xs.length; i++) {
+        res.push(f.call(xs, xs[i], i));
+      }
+      return res;
+    }
+  }
+});
+var colors_node_exports = {};
+__export2(colors_node_exports, {
+  bold: () => bold,
+  dim: () => dim,
+  red: () => red,
+  reset: () => reset,
+  underline: () => underline,
+  yellow: () => yellow
+});
+function reset(value2) {
+  return styleText("reset", value2);
+}
+function bold(value2) {
+  return styleText("bold", value2);
+}
+function dim(value2) {
+  return styleText("dim", value2);
+}
+function underline(value2) {
+  return styleText("underline", value2);
+}
+function yellow(value2) {
+  return styleText("yellow", value2);
+}
+function red(value2) {
+  return styleText("red", value2);
+}
+var import_text_table = __toESM3(require_text_table());
+
+// node_modules/html-validate/dist/esm/core-nodejs.js
 var legacyRequire = createRequire(import.meta.url);
 var importResolve = (specifier) => {
   return new URL(import.meta.resolve(specifier));
@@ -49465,7 +49647,7 @@ async function audit(options) {
 }
 
 // src/main.ts
-async function run2() {
+async function run() {
   const dir = getInput("path") || "docs";
   const site = getInput("site") || void 0;
   const creator = getInput("creator") || void 0;
@@ -49496,4 +49678,4 @@ async function run2() {
   if (fails) setFailed(`${fails} check(s) failed`);
   else if (warns && failOnWarning) setFailed(`${warns} warning(s) and fail-on-warning is on`);
 }
-run2().catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
+run().catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
