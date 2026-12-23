@@ -11985,12 +11985,28 @@ var GIF = {
 
 // node_modules/image-size/dist/esm/types/utils.js
 var BOX_HEADER_SIZE = 8;
+var EXTENDED_BOX_HEADER_SIZE = 16;
 var fourCC = (text) => text.charCodeAt(0) << 24 | text.charCodeAt(1) << 16 | text.charCodeAt(2) << 8 | text.charCodeAt(3);
 function readBox(view, offset, boxCode) {
-  if (view.byteLength - offset < BOX_HEADER_SIZE)
+  const remaining = view.byteLength - offset;
+  if (remaining < BOX_HEADER_SIZE)
     return void 0;
-  const boxSize = view.u32be(offset);
-  if (view.byteLength - offset < boxSize)
+  const sizeField = view.u32be(offset);
+  let boxSize;
+  if (sizeField === 1) {
+    if (remaining < EXTENDED_BOX_HEADER_SIZE)
+      return void 0;
+    const largeSize = view.u64be(offset + 8);
+    if (largeSize < BigInt(EXTENDED_BOX_HEADER_SIZE) || largeSize > BigInt(remaining)) {
+      return void 0;
+    }
+    boxSize = Number(largeSize);
+  } else if (sizeField === 0) {
+    boxSize = remaining;
+  } else {
+    boxSize = sizeField;
+  }
+  if (remaining < boxSize)
     return void 0;
   return {
     offset,
@@ -12002,19 +12018,15 @@ function findBox(view, boxName, startOffset) {
   const boxCode = fourCC(boxName);
   let currentOffset = startOffset;
   while (currentOffset < view.byteLength) {
-    if (view.byteLength - currentOffset < 4)
+    if (view.byteLength - currentOffset < BOX_HEADER_SIZE)
       break;
-    if (view.u32be(currentOffset) < BOX_HEADER_SIZE) {
-      currentOffset += BOX_HEADER_SIZE;
-      continue;
-    }
     const box = readBox(view, currentOffset, boxCode);
     if (!box)
       break;
     if (box.matches) {
       return { name: boxName, offset: box.offset, size: box.size };
     }
-    currentOffset += box.size;
+    currentOffset += Math.max(box.size, BOX_HEADER_SIZE);
   }
   return void 0;
 }
@@ -12106,28 +12118,22 @@ var readItemAssociations = (view, metaBox, iprpBox, ipcoBox) => {
   }
   return byItem;
 };
-var findAssociationsForProperty = (byItem, propertyIndex) => {
-  if (!byItem)
-    return void 0;
-  for (const associations of byItem.values()) {
-    if (associations.includes(propertyIndex))
-      return associations;
-  }
-  return void 0;
-};
-var collectClapBoxes = (view, start, end) => {
-  const claps = [];
-  let offset = start;
-  while (offset + 8 <= end) {
-    const size = view.u32be(offset);
-    if (size < 8 || offset + size > end)
-      break;
-    if (view.is(offset + 4, "clap")) {
-      claps.push({ offset, size });
+var findAssociationsForProperty = (byItem) => {
+  const byProperty = /* @__PURE__ */ new Map();
+  if (byItem) {
+    for (const associations of byItem.values()) {
+      for (const index of associations) {
+        if (!byProperty.has(index))
+          byProperty.set(index, associations);
+      }
     }
-    offset += size;
   }
-  return claps;
+  return (propertyIndex) => byProperty.get(propertyIndex);
+};
+var recordSequentialClap = (ispeClaps, clapBox) => {
+  if (ispeClaps.length > 0 && !ispeClaps[ispeClaps.length - 1]) {
+    ispeClaps[ispeClaps.length - 1] = clapBox;
+  }
 };
 var HEIF = {
   validate(view) {
@@ -12149,11 +12155,11 @@ var HEIF = {
     const images = [];
     const rawSizes = [];
     const ispeIndices = [];
+    const ispeClaps = [];
     const clapByIndex = /* @__PURE__ */ new Map();
     let orientation = 1;
     let offset = ipcoBox.offset + 8;
     const end = ipcoBox.offset + ipcoBox.size;
-    const clapBoxes = collectClapBoxes(view, offset, end);
     let pendingIrot;
     let pendingImir;
     let irotByIndex;
@@ -12169,19 +12175,18 @@ var HEIF = {
         }
         const rawWidth = view.u32be(offset + 12);
         const rawHeight = view.u32be(offset + 16);
-        const nextIspeBox = findBox(view, "ispe", offset + size);
-        const clapLimit = Math.min(end, nextIspeBox?.offset ?? end);
-        const clapBox = clapBoxes.find((clap) => clap.offset >= offset + size && clap.offset < clapLimit);
-        const clapped = clapBox ? applyClap(view, clapBox, rawWidth, rawHeight) : void 0;
         orientation = toOrientation(pendingIrot, pendingImir);
         const raw = { height: rawHeight, width: rawWidth };
-        images.push(clapped ?? raw);
+        images.push(raw);
         rawSizes.push(raw);
+        ispeClaps.push(void 0);
         ispeIndices.push(propertyIndex);
         pendingIrot = void 0;
         pendingImir = void 0;
       } else if (view.is(offset + 4, "clap")) {
-        clapByIndex.set(propertyIndex, { offset, size });
+        const clapBox = { offset, size };
+        clapByIndex.set(propertyIndex, clapBox);
+        recordSequentialClap(ispeClaps, clapBox);
       } else if (view.is(offset + 4, "irot")) {
         const angle = view.u8(offset + 8) & 3;
         pendingIrot = angle;
@@ -12199,18 +12204,15 @@ var HEIF = {
       offset += size;
     }
     const itemAssociations = readItemAssociations(view, metaBox, iprpBox, ipcoBox);
+    const associationsForProperty = findAssociationsForProperty(itemAssociations);
     const pitmBox = metaBox && findBox(view, "pitm", metaBox.offset + 12);
     const primaryItemId = pitmBox ? view.u8(pitmBox.offset + 8) === 0 ? view.u16be(pitmBox.offset + 12) : view.u32be(pitmBox.offset + 12) : void 0;
     const primaryAssociations = primaryItemId !== void 0 ? itemAssociations?.get(primaryItemId) : void 0;
-    if (itemAssociations) {
-      for (let i = 0; i < images.length; i++) {
-        const associations = findAssociationsForProperty(itemAssociations, ispeIndices[i]);
-        if (!associations)
-          continue;
-        const clapBox = findAssociated(associations, clapByIndex);
-        const raw = rawSizes[i];
-        images[i] = clapBox ? applyClap(view, clapBox, raw.width, raw.height) ?? raw : raw;
-      }
+    for (let i = 0; i < images.length; i++) {
+      const associations = associationsForProperty(ispeIndices[i]);
+      const clapBox = associations ? findAssociated(associations, clapByIndex) : ispeClaps[i];
+      const raw = rawSizes[i];
+      images[i] = clapBox ? applyClap(view, clapBox, raw.width, raw.height) ?? raw : raw;
     }
     if (primaryAssociations) {
       const irot = findAssociated(primaryAssociations, irotByIndex);
@@ -12519,7 +12521,7 @@ var BitReader = class {
     let bitsRead = 0;
     while (bitsRead < length) {
       if (this.byteOffset >= this.input.length) {
-        throw new Error("Reached end of input");
+        throw new RangeError("Reached end of input");
       }
       const currentByte = this.input[this.byteOffset];
       const bitsLeft = 8 - this.bitOffset;
