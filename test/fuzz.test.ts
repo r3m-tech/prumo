@@ -4,7 +4,7 @@
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { audit } from "../src/audit.js";
 import { clean, escapeRegExp, parsePage, words } from "../src/html.js";
@@ -74,8 +74,8 @@ const htmlish = fc
   .map((parts) => parts.join(""));
 
 describe("fuzzing: HTML parsing", () => {
-  it("parses any text without throwing, with sane headings and lines", () => {
-    fc.assert(
+  it("parses any text without throwing, with sane headings and lines", async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), htmlish), (source) => {
         const page = parsePage(source, "https://www.example.com");
         const lines = source.split("\n").length;
@@ -86,8 +86,8 @@ describe("fuzzing: HTML parsing", () => {
     );
   });
 
-  it("clean() is idempotent and trims", () => {
-    fc.assert(
+  it("clean() is idempotent and trims", async () => {
+    await fc.assert(
       fc.property(fc.string(), (s) => {
         const c = clean(s);
         expect(clean(c)).toBe(c);
@@ -96,14 +96,14 @@ describe("fuzzing: HTML parsing", () => {
     );
   });
 
-  it("words() only returns lowercase ASCII words of 4+ letters", () => {
-    fc.assert(fc.property(fc.string(), (s) => {
+  it("words() only returns lowercase ASCII words of 4+ letters", async () => {
+    await fc.assert(fc.property(fc.string(), (s) => {
       for (const w of words(s)) expect(w).toMatch(/^[a-z]{4,}$/);
     }));
   });
 
-  it("escapeRegExp() makes any text match itself literally", () => {
-    fc.assert(fc.property(fc.string(), (s) => {
+  it("escapeRegExp() makes any text match itself literally", async () => {
+    await fc.assert(fc.property(fc.string(), (s) => {
       expect(new RegExp(`^${escapeRegExp(s)}$`).test(s)).toBe(true);
     }));
   });
@@ -118,8 +118,8 @@ describe("fuzzing: URL resolution", () => {
     fc.array(fc.constantFrom("..", ".", "", "a", "%2e%2e", "%2F", "index.html", "?q", "#x"), { maxLength: 8 }).map((p) => p.join("/")),
   );
 
-  it("never throws, and never resolves outside the site folder", () => {
-    fc.assert(
+  it("never throws, and never resolves outside the site folder", async () => {
+    await fc.assert(
       fc.property(urlish, fc.constantFrom(null, "index.html", "privacy/index.html", "a/b/c.html"), (url, from) => {
         const file = site.resolve(url, from);
         if (file === undefined) return;
@@ -134,7 +134,7 @@ describe("fuzzing: URL resolution", () => {
 describe("fuzzing: whole audit", () => {
   it("reports, never throws, whatever the home page and its JSON-LD contain", async () => {
     await fc.assert(
-      fc.asyncProperty(htmlish, fc.oneof(fc.webUrl(), fc.string()), async (body, canonical) => {
+      fc.property(htmlish, fc.oneof(fc.webUrl(), fc.string()), async (body, canonical) => {
         const dir = copyFixture();
         writeFileSync(
           path.join(dir, "index.html"),
