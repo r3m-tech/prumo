@@ -2,6 +2,13 @@
 
 From 1.1.3 on, this file is written by [release-please](https://github.com/googleapis/release-please) from the Conventional Commits merged to `main`.
 
+## [1.3.4](https://github.com/r3m-tech/prumo/compare/v1.3.3...v1.3.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** Bump image-size from 2.3.0 to 2.4.0 ([#58](https://github.com/r3m-tech/prumo/issues/58)) ([c032ad0](https://github.com/r3m-tech/prumo/commit/c032ad05a8260e3f56455fcff13c26a0fa8d6133))
+
 ## [1.3.3](https://github.com/r3m-tech/prumo/compare/v1.3.2...v1.3.3) (2026-12-23)
 
 
